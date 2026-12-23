@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.4.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.4.1，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -34,7 +34,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.4.0';
+const EXT_VERSION = '2.4.1';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },

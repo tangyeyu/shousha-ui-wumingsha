@@ -659,6 +659,66 @@ async function requestLlmDecision({ snapshot, validIds, pickCount = 1, player })
 	}
 }
 
+function scoreCardOrder(event, card, player, combined) {
+	if (typeof event.ai1 === 'function' && event.ai1 !== get.cacheOrder) {
+		try {
+			const v = event.ai1(card, combined);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 回退至无需 CacheContext 的 get.order
+		}
+	}
+	if (typeof get.order === 'function') {
+		try {
+			const v = get.order(card, player);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 忽略异常
+		}
+	}
+	return 0;
+}
+
+function scoreSkillOrder(event, skill, player, combined) {
+	if (typeof event.ai1 === 'function' && event.ai1 !== get.cacheOrder) {
+		try {
+			const v = event.ai1(skill, combined);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 回退至 get.order
+		}
+	}
+	if (typeof get.order === 'function') {
+		try {
+			const v = get.order(skill, player);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 忽略异常
+		}
+	}
+	return 0;
+}
+
+function scoreCardTarget(event, card, target, player, legalTargets) {
+	if (typeof event.ai2 === 'function' && event.ai2 !== get.cacheEffectUse) {
+		try {
+			const v = event.ai2(target, legalTargets);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 回退至无需 CacheContext 的 get.effect_use(target, card, player, player)
+		}
+	}
+	if (typeof get.effect_use === 'function') {
+		try {
+			const v = get.effect_use(target, card, player, player);
+			if (typeof v === 'number' && Number.isFinite(v)) return v;
+		} catch {
+			// 忽略异常
+		}
+	}
+	return 0;
+}
+
 function enumerateChooseToUseCandidates(event, player) {
 	let selectableCards = [];
 	let selectableSkills = [];
@@ -676,7 +736,7 @@ function enumerateChooseToUseCandidates(event, player) {
 
 	for (const card of selectableCards) {
 		if (!card) continue;
-		const baseScore = safeCallScore(event.ai1, card, combined);
+		const baseScore = scoreCardOrder(event, card, player, combined);
 		const labelBase = safeCardLabel(card);
 		const cardName = card.name || '';
 		let addedTarget = false;
@@ -697,10 +757,11 @@ function enumerateChooseToUseCandidates(event, player) {
 				addedTarget = true;
 				const scoredTargets = legalTargets.map((t) => ({
 					target: t,
-					tScore: safeCallScore(event.ai2, t, legalTargets),
+					tScore: scoreCardTarget(event, card, t, player, legalTargets),
 				}));
 				scoredTargets.sort((a, b) => b.tScore - a.tScore);
-				const topTargets = scoredTargets.slice(0, 2);
+				const positiveTargets = scoredTargets.filter((x) => x.tScore > 0);
+				const topTargets = (positiveTargets.length > 0 ? positiveTargets : scoredTargets).slice(0, 3);
 				for (const item of topTargets) {
 					const t = item.target;
 					const rel = safeRelationLabel(player, t);
@@ -730,7 +791,7 @@ function enumerateChooseToUseCandidates(event, player) {
 
 	for (const sk of selectableSkills) {
 		if (!sk || typeof sk !== 'string') continue;
-		const score = safeCallScore(event.ai1, sk, combined);
+		const score = scoreSkillOrder(event, sk, player, combined);
 		const skName = get.translation(sk) || sk;
 		const skDesc = String(get.translation(`${sk}_info`) || '').replace(/<[^>]+>/g, '').slice(0, 32);
 		actionItems.push({
@@ -802,7 +863,7 @@ function wrapChooseToUse() {
 		event._shoushaLlmTried = true;
 
 		const candidates = enumerateChooseToUseCandidates(event, player);
-		const decisionType = event.type === 'wuxie' ? 'wuxie' : event.type === 'dying' ? 'dying' : 'phaseUse';
+		const decisionType = event.type === 'phase' ? 'phaseUse' : event.type === 'wuxie' ? 'wuxie' : event.type === 'dying' ? 'dying' : 'respond';
 		const cfg = getLlmConfig();
 		const gate = shouldInvokeLlm({
 			decisionType,
@@ -1044,9 +1105,9 @@ function registerPublicObserver() {
 			global: ['useCardAfter', 'damageEnd', 'dieAfter'],
 		},
 		filter(event, player) {
-			return Boolean(player && Array.isArray(game.players) && player === game.players[0]);
+			return Boolean(isLlmReady() && player && Array.isArray(game.players) && player === game.players[0]);
 		},
-		content() {
+		async content(event, trigger, player) {
 			const ev = trigger;
 			if (!ev) return;
 			if (ev.name === 'useCard' && ev.player && ev.card) {

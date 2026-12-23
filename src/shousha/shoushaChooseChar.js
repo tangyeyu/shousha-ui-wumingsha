@@ -4,7 +4,7 @@ import { getEffectiveVolume } from './shoushaAudio.js';
 import { normalizeCharacterButton } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.4.0';
+const EXT_VERSION = '2.4.1';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;

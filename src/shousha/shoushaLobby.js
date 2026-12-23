@@ -14,6 +14,15 @@ import {
 	onAudioChange,
 	playChannelPreview,
 } from './shoushaAudio.js';
+import {
+	LLM_PROVIDERS,
+	getLlmConfig,
+	saveLlmConfig,
+	fetchLlmModels,
+	testLlmConnection,
+	getLlmRuntimeStats,
+	resetLlmCircuitBreaker,
+} from './shoushaLlmAI.js';
 
 const EXT_NAME = '手杀原版UI';
 export const LOBBY_SPLASH_ID = 'shousha_lobby';
@@ -867,7 +876,7 @@ const LOBBY_CSS = `
 
 /* 大厅设置抽屉 */
 .sl-settings {
-	width: min(520px, 90%);
+	width: min(600px, 92%);
 	max-height: 86%;
 	overflow-y: auto;
 	border-radius: 12px;
@@ -1020,6 +1029,139 @@ const LOBBY_CSS = `
 .sl-vol-spacer {
 	flex: 0 0 44px;
 }
+/* 大厅大模型 API 配置区（零模糊滤镜、零视口单位） */
+.sl-llm-card {
+	border-radius: 9px;
+	background: rgba(12, 8, 5, 0.56);
+	border: 1px solid rgba(224, 184, 102, 0.3);
+	padding: 9px 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+.sl-llm-sub {
+	font-size: 11px;
+	color: rgba(243, 228, 195, 0.72);
+}
+.sl-llm-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+.sl-llm-chip {
+	padding: 4px 8px;
+	font-size: 11.5px;
+	border-radius: 6px;
+}
+.sl-llm-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.sl-llm-lbl {
+	flex: 0 0 56px;
+	font-size: 11.5px;
+	color: #e7c26c;
+	white-space: nowrap;
+}
+.sl-llm-input,
+.sl-llm-select,
+.sl-llm-textarea {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 5px 8px;
+	border-radius: 6px;
+	border: 1px solid rgba(224, 184, 102, 0.36);
+	background: rgba(12, 8, 5, 0.88);
+	color: #f7ead0;
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+	font-size: 12px;
+	outline: none;
+}
+.sl-llm-input:focus,
+.sl-llm-select:focus,
+.sl-llm-textarea:focus {
+	border-color: rgba(255, 226, 153, 0.86);
+}
+.sl-llm-select option {
+	background: #1b120b;
+	color: #f5e6c5;
+}
+.sl-llm-action {
+	flex: 0 0 auto;
+	padding: 5px 10px;
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+.sl-llm-action:disabled {
+	opacity: 0.62;
+	cursor: wait;
+}
+.sl-llm-status {
+	font-size: 11px;
+	line-height: 1.45;
+	color: rgba(243, 228, 195, 0.78);
+	padding: 5px 8px;
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid rgba(224, 184, 102, 0.16);
+	word-break: break-word;
+}
+.sl-llm-status.is-ok {
+	color: #b7f2b0;
+	border-color: rgba(114, 212, 108, 0.46);
+	background: rgba(34, 78, 30, 0.3);
+}
+.sl-llm-status.is-err {
+	color: #ffb8a8;
+	border-color: rgba(228, 92, 68, 0.56);
+	background: rgba(96, 26, 18, 0.35);
+}
+.sl-llm-status.is-busy {
+	color: #ffe299;
+	border-color: rgba(224, 184, 102, 0.5);
+	background: rgba(120, 82, 22, 0.28);
+}
+.sl-llm-tune {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 7px;
+}
+.sl-llm-tune-item {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	font-size: 11px;
+	color: rgba(243, 228, 195, 0.76);
+}
+.sl-llm-details {
+	border: 1px solid rgba(224, 184, 102, 0.22);
+	border-radius: 7px;
+	padding: 5px 8px;
+	background: rgba(255, 255, 255, 0.025);
+}
+.sl-llm-details summary {
+	cursor: pointer;
+	font-size: 11px;
+	color: #e7c26c;
+	user-select: none;
+}
+.sl-llm-textarea {
+	width: 100%;
+	margin-top: 6px;
+	resize: vertical;
+	line-height: 1.45;
+}
+.sl-llm-stats {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 11px;
+	color: rgba(243, 228, 195, 0.74);
+	padding-top: 3px;
+	border-top: 1px solid rgba(224, 184, 102, 0.16);
+}
 `;
 
 // ---------- 主大厅启动页类 ----------
@@ -1118,6 +1260,9 @@ class ShoushaLobbySplash {
 		}
 
 		this.onKeyDown = ev => {
+			const origin = typeof ev.composedPath === 'function' ? ev.composedPath()[0] || ev.target : ev.target;
+			const tag = (origin?.tagName || '').toUpperCase();
+			const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(origin?.isContentEditable);
 			if (ev.key === 'Escape') {
 				if (this.activeOverlay) {
 					ev.preventDefault();
@@ -1127,7 +1272,7 @@ class ShoushaLobbySplash {
 					this.playSfx('TinyButton.mp3');
 					this.closeSubView();
 				}
-			} else if (ev.altKey && (ev.key === 's' || ev.key === 'S')) {
+			} else if (!typing && ev.altKey && (ev.key === 's' || ev.key === 'S')) {
 				ev.preventDefault();
 				this.openSettingsDrawer();
 			}
@@ -1148,14 +1293,15 @@ class ShoushaLobbySplash {
 		this.bgEl.style.backgroundImage = `url("${themeBase}bg.jpg")`;
 
 		try {
-			const [uiAtlas, modeAtlas, vipAtlas, lightAtlas, btnAtlas] = await Promise.all([
+			const [uiAtlas, modeAtlas, vipAtlas, lightAtlas, btnAtlas, menuAtlas] = await Promise.all([
 				loadAtlas(`ui:${validTheme}`, `${themeBase}ui.png`, `${themeBase}ui.json`),
 				loadAtlas('mode', `${spBase}mode.png`, `${spBase}mode.json`),
 				loadAtlas('vip', `${spBase}vip.png`, `${spBase}vip.json`),
 				loadAtlas('light', `${spBase}light.png`, `${spBase}light.json`),
 				loadAtlas('btn', `${spBase}btn.png`, `${spBase}btn.json`),
+				loadAtlas('menu', `${spBase}menu.png`, `${spBase}menu.json`).catch(() => null),
 			]);
-			this.atlases = { ui: uiAtlas, mode: modeAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas };
+			this.atlases = { ui: uiAtlas, mode: modeAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas, menu: menuAtlas };
 			this.renderStage();
 		} catch (err) {
 			console.error('[SHOUSHA-LOBBY] 加载大厅图集失败:', err);
@@ -1292,15 +1438,25 @@ class ShoushaLobbySplash {
 		});
 		if (right3) top.appendChild(right3);
 
-		const right44 = createSpriteEl(uiAtlas, 'right44', UI_LAYOUT.right44, {
-			clickable: true,
-			title: '设置与武将包管理',
-			onClick: () => {
-				this.playSfx('Menu.mp3');
-				this.openSettingsDrawer();
-			},
-		});
-		if (right44) top.appendChild(right44);
+		const topSettingsBtn = this.atlases?.menu
+			? createSpriteEl(this.atlases.menu, 'menusi5', { x: 1027, y: 35, scale: 0.72 }, {
+				clickable: true,
+				alt: '设置',
+				title: '手杀设置 · AI/大模型/音量/主题/将池 (Alt+S)',
+				onClick: () => {
+					this.playSfx('Menu.mp3');
+					this.openSettingsDrawer();
+				},
+			})
+			: createSpriteEl(uiAtlas, 'right44', UI_LAYOUT.right44, {
+				clickable: true,
+				title: '手杀设置 · AI/大模型/音量/主题/将池 (Alt+S)',
+				onClick: () => {
+					this.playSfx('Menu.mp3');
+					this.openSettingsDrawer();
+				},
+			});
+		if (topSettingsBtn) top.appendChild(topSettingsBtn);
 
 		// ---- 左侧竖栏 ----
 		const left = document.createElement('div');
@@ -2126,7 +2282,7 @@ class ShoushaLobbySplash {
 			{ frame: 'menusi2', x: 354, y: 394 },
 			{ frame: 'menusi3', x: 470, y: 394, title: '快捷键一览', fn: () => this.showToast('Alt+S 总控/音量 · Alt+C 记牌器 · Alt+H 回大厅 · 右键头像互动') },
 			{ frame: 'menusi4', x: 586, y: 394 },
-			{ frame: 'menusi5', x: 703, y: 394, title: '大厅设置 · 音量调节 / 主题 / 背景', fn: () => this.openSettingsDrawer() },
+			{ frame: 'menusi5', x: 703, y: 394, title: '设置 · AI/大模型/音量/主题/将池', fn: () => this.openSettingsDrawer() },
 			{ frame: 'menusi6', x: 818, y: 394, title: '大厅音乐开关', fn: () => this.toggleMusic() },
 			// Row 4 y=474
 			{ frame: 'menuwu1', x: 238, y: 474 },
@@ -2184,7 +2340,7 @@ class ShoushaLobbySplash {
 		head.className = 'sl-set-head';
 		const title = document.createElement('div');
 		title.className = 'sl-set-title';
-		title.textContent = '手杀大厅设置 · 主题与扩展武将包';
+		title.textContent = '手杀大厅设置 · AI 与大模型 / 主题 / 将池';
 		const close = document.createElement('button');
 		close.className = 'sl-chip';
 		close.textContent = '关闭';
@@ -2353,6 +2509,386 @@ class ShoushaLobbySplash {
 		extSec.append(eLabel, eWrap);
 		box.appendChild(extSec);
 
+		// 4.5 AI 战术强度（实时生效，零作弊）
+		const aiSec = document.createElement('div');
+		aiSec.className = 'sl-set-sec';
+		const aiLabel = document.createElement('div');
+		aiLabel.className = 'sl-set-label';
+		aiLabel.textContent = 'AI 战术强度（实时生效，严格公平零作弊）';
+		const aiGrid = document.createElement('div');
+		aiGrid.className = 'sl-set-grid';
+		const aiKey = `extension_${EXT_NAME}_proAiLevel`;
+		const curAiLevel = lib.config?.[aiKey] || 'master';
+		const aiBtns = [];
+		for (const lv of [
+			{ id: 'off', label: '原版标准' },
+			{ id: 'advanced', label: '进阶高手' },
+			{ id: 'master', label: '宗师（推荐）' },
+		]) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'sl-chip';
+			if (curAiLevel === lv.id) b.classList.add('is-active');
+			b.textContent = lv.label;
+			b.onclick = () => {
+				saveCfg(aiKey, lv.id);
+				for (const item of aiBtns) item.b.classList.toggle('is-active', item.id === lv.id);
+				this.showToast(`已切换 AI 强度：${lv.label}`);
+			};
+			aiBtns.push({ id: lv.id, b });
+			aiGrid.appendChild(b);
+		}
+		aiSec.append(aiLabel, aiGrid);
+		box.appendChild(aiSec);
+
+		// 4.6 大模型 API 接管人机（一键拉取模型）
+		const llmSec = document.createElement('div');
+		llmSec.className = 'sl-set-sec';
+		const llmLabel = document.createElement('div');
+		llmLabel.className = 'sl-set-label';
+		llmLabel.textContent = '大模型 API 接管人机（一键拉取模型 · 零作弊）';
+		const llmCard = document.createElement('div');
+		llmCard.className = 'sl-llm-card';
+		const llmCfg = getLlmConfig();
+
+		const mkLlmCheck = (labelText, checked, onChange) => {
+			const lbl = document.createElement('label');
+			lbl.className = 'sl-check-item';
+			const cb = document.createElement('input');
+			cb.type = 'checkbox';
+			cb.checked = checked;
+			cb.onchange = () => onChange(cb.checked);
+			const sp = document.createElement('span');
+			sp.textContent = labelText;
+			lbl.append(cb, sp);
+			return lbl;
+		};
+
+		const statsText = document.createElement('span');
+		const resetCbBtn = document.createElement('button');
+		resetCbBtn.type = 'button';
+		resetCbBtn.className = 'sl-vol-mini';
+		resetCbBtn.textContent = '重置熔断';
+		resetCbBtn.style.display = 'none';
+
+		const refreshLlmStatsUi = () => {
+			const st = getLlmRuntimeStats();
+			const stateTag = st.circuitOpen ? '熔断冷却中' : (getLlmConfig().enabled ? '待命中' : '未启用');
+			statsText.textContent = `状态:${stateTag} · 调用${st.calls}次 / 成功${st.successes} / 降级${st.fallbacks}${st.avgLatencyMs > 0 ? ` · 均耗${st.avgLatencyMs}ms` : ''}`;
+			resetCbBtn.style.display = st.circuitOpen || st.consecutiveErrors > 0 ? 'inline-block' : 'none';
+		};
+
+		llmCard.appendChild(
+			mkLlmCheck('启用大模型 API 战术大脑（超时/异常秒切本地宗师 AI）', llmCfg.enabled, v => {
+				saveLlmConfig({ enabled: v });
+				refreshLlmStatsUi();
+			}),
+		);
+
+		const presetSub = document.createElement('div');
+		presetSub.className = 'sl-llm-sub';
+		presetSub.textContent = '服务商预设（点击自动填入接口地址）';
+		llmCard.appendChild(presetSub);
+
+		const presetGrid = document.createElement('div');
+		presetGrid.className = 'sl-llm-presets';
+		const presetBtns = [];
+
+		const urlInput = document.createElement('input');
+		urlInput.type = 'text';
+		urlInput.className = 'sl-llm-input';
+		urlInput.placeholder = '例如：https://api.deepseek.com/v1 或 http://localhost:11434/v1';
+		urlInput.value = llmCfg.baseUrl;
+		urlInput.spellcheck = false;
+
+		const keyInput = document.createElement('input');
+		keyInput.type = 'password';
+		keyInput.className = 'sl-llm-input';
+		keyInput.placeholder = 'API Key（本地 Ollama/LM Studio 可留空）';
+		keyInput.value = llmCfg.apiKey;
+		keyInput.autocomplete = 'off';
+		keyInput.spellcheck = false;
+
+		const modelSelect = document.createElement('select');
+		modelSelect.className = 'sl-llm-select';
+
+		const modelInput = document.createElement('input');
+		modelInput.type = 'text';
+		modelInput.className = 'sl-llm-input';
+		modelInput.placeholder = '也可手动输入模型 ID，如 deepseek-chat';
+		modelInput.value = llmCfg.model;
+		modelInput.spellcheck = false;
+
+		const llmStatus = document.createElement('div');
+		llmStatus.className = 'sl-llm-status';
+		const setLlmStatus = (text, kind = '') => {
+			llmStatus.textContent = text;
+			llmStatus.classList.remove('is-ok', 'is-err', 'is-busy');
+			if (kind) llmStatus.classList.add(kind);
+		};
+
+		const populateModels = (models, activeModel) => {
+			modelSelect.innerHTML = '';
+			const seen = new Set();
+			const merged = [];
+			const addOpt = id => {
+				const v = typeof id === 'string' ? id.trim() : '';
+				if (!v || seen.has(v)) return;
+				seen.add(v);
+				merged.push(v);
+			};
+			if (activeModel) addOpt(activeModel);
+			if (Array.isArray(models)) models.forEach(addOpt);
+			if (merged.length === 0) {
+				const o = document.createElement('option');
+				o.value = '';
+				o.textContent = '（点击右侧「一键拉取模型」）';
+				modelSelect.appendChild(o);
+				return;
+			}
+			for (const id of merged) {
+				const o = document.createElement('option');
+				o.value = id;
+				o.textContent = id;
+				if (id === activeModel) o.selected = true;
+				modelSelect.appendChild(o);
+			}
+		};
+		populateModels(llmCfg.modelsCache, llmCfg.model);
+
+		for (const p of LLM_PROVIDERS) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = `sl-chip sl-llm-chip${llmCfg.provider === p.id ? ' is-active' : ''}`;
+			b.textContent = p.label;
+			b.onclick = () => {
+				const patch = { provider: p.id };
+				if (p.baseUrl) {
+					urlInput.value = p.baseUrl;
+					patch.baseUrl = p.baseUrl;
+				}
+				if (p.suggestedModel && !modelInput.value.trim()) {
+					modelInput.value = p.suggestedModel;
+					patch.model = p.suggestedModel;
+					populateModels(getLlmConfig().modelsCache, p.suggestedModel);
+				}
+				saveLlmConfig(patch);
+				for (const item of presetBtns) item.b.classList.toggle('is-active', item.id === p.id);
+				setLlmStatus(
+					p.requiresKey
+						? `已切换 ${p.label}，填写 Key 后点「一键拉取模型」`
+						: `已切换 ${p.label}，可直接点「一键拉取模型」`,
+					'',
+				);
+			};
+			presetBtns.push({ id: p.id, b });
+			presetGrid.appendChild(b);
+		}
+		llmCard.appendChild(presetGrid);
+
+		const urlRow = document.createElement('div');
+		urlRow.className = 'sl-llm-row';
+		const urlLbl = document.createElement('span');
+		urlLbl.className = 'sl-llm-lbl';
+		urlLbl.textContent = '接口地址';
+		urlInput.addEventListener('change', () => saveLlmConfig({ baseUrl: urlInput.value.trim() }));
+		urlRow.append(urlLbl, urlInput);
+		llmCard.appendChild(urlRow);
+
+		const keyRow = document.createElement('div');
+		keyRow.className = 'sl-llm-row';
+		const keyLbl = document.createElement('span');
+		keyLbl.className = 'sl-llm-lbl';
+		keyLbl.textContent = 'API Key';
+		const keyToggle = document.createElement('button');
+		keyToggle.type = 'button';
+		keyToggle.className = 'sl-vol-mini';
+		keyToggle.textContent = '显示';
+		keyToggle.onclick = () => {
+			const show = keyInput.type === 'password';
+			keyInput.type = show ? 'text' : 'password';
+			keyToggle.textContent = show ? '隐藏' : '显示';
+		};
+		keyInput.addEventListener('change', () => saveLlmConfig({ apiKey: keyInput.value.trim() }));
+		keyRow.append(keyLbl, keyInput, keyToggle);
+		llmCard.appendChild(keyRow);
+
+		const modelRow = document.createElement('div');
+		modelRow.className = 'sl-llm-row';
+		const modelLbl = document.createElement('span');
+		modelLbl.className = 'sl-llm-lbl';
+		modelLbl.textContent = '选择模型';
+		modelSelect.addEventListener('change', () => {
+			const val = modelSelect.value.trim();
+			if (val) {
+				modelInput.value = val;
+				saveLlmConfig({ model: val });
+			}
+		});
+		const fetchBtn = document.createElement('button');
+		fetchBtn.type = 'button';
+		fetchBtn.className = 'sl-chip is-active sl-llm-action';
+		fetchBtn.textContent = '一键拉取模型';
+		modelRow.append(modelLbl, modelSelect, fetchBtn);
+		llmCard.appendChild(modelRow);
+
+		const manualRow = document.createElement('div');
+		manualRow.className = 'sl-llm-row';
+		const manualLbl = document.createElement('span');
+		manualLbl.className = 'sl-llm-lbl';
+		manualLbl.textContent = '当前模型';
+		modelInput.addEventListener('change', () => {
+			const val = modelInput.value.trim();
+			saveLlmConfig({ model: val });
+			populateModels(getLlmConfig().modelsCache, val);
+		});
+		const testBtn = document.createElement('button');
+		testBtn.type = 'button';
+		testBtn.className = 'sl-chip sl-llm-action';
+		testBtn.textContent = '测试连通';
+		manualRow.append(manualLbl, modelInput, testBtn);
+		llmCard.appendChild(manualRow);
+
+		fetchBtn.onclick = async () => {
+			const curUrl = urlInput.value.trim();
+			const curKey = keyInput.value.trim();
+			saveLlmConfig({ baseUrl: curUrl, apiKey: curKey });
+			fetchBtn.disabled = true;
+			fetchBtn.textContent = '拉取中…';
+			setLlmStatus('正在连接接口并拉取可用模型…', 'is-busy');
+			const res = await fetchLlmModels({ baseUrl: curUrl, apiKey: curKey, timeoutMs: 10000 });
+			fetchBtn.disabled = false;
+			fetchBtn.textContent = '一键拉取模型';
+			if (res.ok) {
+				const updated = getLlmConfig();
+				if (res.baseUrl) urlInput.value = res.baseUrl;
+				modelInput.value = updated.model;
+				populateModels(res.models, updated.model);
+				setLlmStatus(`${res.message}，当前已选：${updated.model}`, 'is-ok');
+			} else {
+				setLlmStatus(res.message, 'is-err');
+			}
+		};
+
+		testBtn.onclick = async () => {
+			const curUrl = urlInput.value.trim();
+			const curKey = keyInput.value.trim();
+			const curModel = modelInput.value.trim() || modelSelect.value.trim();
+			saveLlmConfig({ baseUrl: curUrl, apiKey: curKey, model: curModel });
+			testBtn.disabled = true;
+			testBtn.textContent = '测速中…';
+			setLlmStatus('正在发送连通测速请求…', 'is-busy');
+			const res = await testLlmConnection({
+				baseUrl: curUrl,
+				apiKey: curKey,
+				model: curModel,
+				timeoutMs: 10000,
+			});
+			testBtn.disabled = false;
+			testBtn.textContent = '测试连通';
+			setLlmStatus(res.message, res.ok ? 'is-ok' : 'is-err');
+			refreshLlmStatsUi();
+		};
+
+		llmCard.appendChild(llmStatus);
+		setLlmStatus(
+			llmCfg.model
+				? `Key 仅本地保存 · 当前模型：${llmCfg.model}`
+				: 'Key 仅保存在本地配置，不会打印日志或上传；先拉取或填写模型',
+			'',
+		);
+
+		const tuneRow = document.createElement('div');
+		tuneRow.className = 'sl-llm-tune';
+		const mkTuneSelect = (labelText, opts, curVal, onChange) => {
+			const wrap = document.createElement('label');
+			wrap.className = 'sl-llm-tune-item';
+			const sp = document.createElement('span');
+			sp.textContent = labelText;
+			const sel = document.createElement('select');
+			sel.className = 'sl-llm-select';
+			for (const oDef of opts) {
+				const o = document.createElement('option');
+				o.value = String(oDef.val);
+				o.textContent = oDef.label;
+				if (String(curVal) === String(oDef.val)) o.selected = true;
+				sel.appendChild(o);
+			}
+			sel.addEventListener('change', () => onChange(sel.value));
+			wrap.append(sp, sel);
+			return wrap;
+		};
+		tuneRow.append(
+			mkTuneSelect(
+				'介入策略',
+				[
+					{ val: 'key_only', label: '关键博弈（省流推荐）' },
+					{ val: 'full', label: '全流程参与' },
+				],
+				llmCfg.scope,
+				v => saveLlmConfig({ scope: v }),
+			),
+			mkTuneSelect(
+				'超时回退',
+				[
+					{ val: 2500, label: '2.5 秒' },
+					{ val: 4000, label: '4 秒（推荐）' },
+					{ val: 6000, label: '6 秒' },
+					{ val: 10000, label: '10 秒' },
+				],
+				llmCfg.timeoutMs,
+				v => saveLlmConfig({ timeoutMs: Number(v) }),
+			),
+			mkTuneSelect(
+				'每回合上限',
+				[
+					{ val: 3, label: '3 次' },
+					{ val: 4, label: '4 次（推荐）' },
+					{ val: 6, label: '6 次' },
+					{ val: 8, label: '8 次' },
+				],
+				llmCfg.maxCallsPerTurn,
+				v => saveLlmConfig({ maxCallsPerTurn: Number(v) }),
+			),
+		);
+		llmCard.appendChild(tuneRow);
+
+		llmCard.appendChild(
+			mkLlmCheck('顶部轻量显示 AI 战术思路气泡', llmCfg.showThought, v => {
+				saveLlmConfig({ showThought: v });
+			}),
+		);
+
+		const promptDetails = document.createElement('details');
+		promptDetails.className = 'sl-llm-details';
+		const promptSummary = document.createElement('summary');
+		promptSummary.textContent = '自定义补充提示词（可选 · 例如：优先集火主公 / 稳健留桃闪）';
+		const promptArea = document.createElement('textarea');
+		promptArea.className = 'sl-llm-textarea';
+		promptArea.rows = 3;
+		promptArea.maxLength = 400;
+		promptArea.placeholder = '在此补充你希望 AI 遵循的风格偏好（最多 400 字），留空即使用内置宗师提示词';
+		promptArea.value = llmCfg.customPrompt;
+		promptArea.addEventListener('change', () => {
+			saveLlmConfig({ customPrompt: promptArea.value.trim().slice(0, 400) });
+		});
+		promptDetails.append(promptSummary, promptArea);
+		llmCard.appendChild(promptDetails);
+
+		const statsBar = document.createElement('div');
+		statsBar.className = 'sl-llm-stats';
+		resetCbBtn.onclick = () => {
+			resetLlmCircuitBreaker();
+			setLlmStatus('已手动重置熔断状态', 'is-ok');
+			refreshLlmStatsUi();
+		};
+		statsBar.append(statsText, resetCbBtn);
+		llmCard.appendChild(statsBar);
+		refreshLlmStatsUi();
+
+		llmSec.append(llmLabel, llmCard);
+		box.appendChild(llmSec);
+
 		// 5. 音量调节（实时生效）
 		const volSec = document.createElement('div');
 		volSec.className = 'sl-set-sec';
@@ -2470,6 +3006,15 @@ class ShoushaLobbySplash {
 
 		const foot = document.createElement('div');
 		foot.className = 'sl-set-foot';
+		const openGalBtn = document.createElement('button');
+		openGalBtn.type = 'button';
+		openGalBtn.className = 'sl-chip';
+		openGalBtn.textContent = '武将/皮肤图鉴';
+		openGalBtn.onclick = () => {
+			this.playSfx('TinyButton.mp3');
+			this.closeOverlay();
+			openShoushaGallery({ mode: 'characters' });
+		};
 		const enterNow = document.createElement('button');
 		enterNow.className = 'sl-chip is-active';
 		enterNow.textContent = '进入上次模式';
@@ -2477,7 +3022,7 @@ class ShoushaLobbySplash {
 			this.playSfx('QuickStart.mp3');
 			this.enterMode(lib.config?.mode || 'identity', null, null);
 		};
-		foot.appendChild(enterNow);
+		foot.append(openGalBtn, enterNow);
 		box.appendChild(foot);
 
 		overlay.appendChild(box);
