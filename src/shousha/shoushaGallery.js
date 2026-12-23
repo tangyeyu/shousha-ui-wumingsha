@@ -2,6 +2,18 @@
 // 支持在大厅启动页与对局中查看全部 26 官方包 + 扩展包武将、内置于 assets/skins/ 的 728 张皮肤、技能详情与一键换肤
 import { lib, game, get } from 'noname';
 import { getEffectiveVolume, onAudioChange } from './shoushaAudio.js';
+import {
+	getBannedPacks,
+	getBanCounts,
+	isPackBanned,
+	isCharBanned,
+	getCharBanReason,
+	togglePackBan,
+	toggleCharBan,
+	batchSetCharsBan,
+	clearAllBans,
+	installShoushaBanFilter,
+} from './shoushaBanManager.js';
 
 const EXT_NAME = '手杀原版UI';
 const HOST_ID = 'shousha-gallery-host';
@@ -969,9 +981,9 @@ function buildStyles() {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 6px;
+	gap: 5px;
 	width: 100%;
-	padding: 6px 9px;
+	padding: 5px 7px;
 	border-radius: 6px;
 	border: 1px solid transparent;
 	background: transparent;
@@ -987,8 +999,19 @@ function buildStyles() {
 	color: #fff3d1;
 	font-weight: 700;
 }
+.sg-pack-btn.is-banned {
+	opacity: 0.62;
+	border-left: 3px solid #e05848;
+	background: rgba(120, 28, 20, 0.22);
+}
+.sg-pack-btn.is-banned .sg-pack-name {
+	text-decoration: line-through;
+	color: #f3aaa0;
+}
 .sg-pack-btn.is-third .sg-pack-name { color: #ffd479; }
 .sg-pack-name {
+	flex: 1 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -997,6 +1020,74 @@ function buildStyles() {
 	flex: 0 0 auto;
 	font-size: 11px;
 	color: rgba(243, 228, 195, 0.65);
+}
+.sg-pack-ban-btn {
+	flex: 0 0 auto;
+	padding: 1px 5px;
+	border-radius: 4px;
+	border: 1px solid rgba(226, 184, 96, 0.38);
+	background: rgba(255, 214, 130, 0.08);
+	color: #e6d1a4;
+	font-size: 10px;
+	font-weight: 700;
+	cursor: pointer;
+	line-height: 1.35;
+}
+.sg-pack-ban-btn:hover {
+	border-color: #ff9c8a;
+	color: #ffccc2;
+	background: rgba(186, 48, 34, 0.42);
+}
+.sg-pack-ban-btn.is-banned {
+	border-color: #ff8e7a;
+	background: rgba(186, 48, 34, 0.85);
+	color: #fff3f0;
+}
+.sg-ban-bar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 6px 14px;
+	background: rgba(26, 17, 11, 0.92);
+	border-bottom: 1px solid rgba(226, 184, 96, 0.24);
+	font-size: 11.5px;
+	color: #e7d1a4;
+}
+.sg-ban-bar.is-hidden { display: none; }
+.sg-ban-bar-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.sg-ban-mini-btn {
+	padding: 3px 9px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.42);
+	background: rgba(255, 214, 130, 0.09);
+	color: #f6e4bc;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sg-ban-mini-btn:hover { background: rgba(255, 214, 130, 0.2); }
+.sg-ban-mini-btn.is-danger {
+	border-color: rgba(235, 102, 82, 0.65);
+	background: rgba(140, 34, 24, 0.45);
+	color: #ffd6ce;
+}
+.sg-ban-mini-btn.is-active {
+	border-color: #ff9c8a;
+	background: linear-gradient(180deg, rgba(196, 56, 38, 0.92), rgba(124, 28, 18, 0.96));
+	color: #fff5f2;
+}
+.sg-ban-mini-btn:disabled {
+	opacity: 0.42;
+	cursor: default;
 }
 .sg-main {
 	flex: 1 1 auto;
@@ -1097,6 +1188,55 @@ function buildStyles() {
 	background: rgba(20, 14, 10, 0.8);
 	color: #ffd85c;
 	line-height: 1.2;
+}
+.sg-badge-banned {
+	padding: 1px 5px;
+	border-radius: 4px;
+	font-size: 10px;
+	font-weight: 700;
+	background: rgba(182, 42, 28, 0.94);
+	border: 1px solid #ff9c8a;
+	color: #fff3f0;
+}
+.sg-card.is-banned {
+	border-color: #d95242 !important;
+}
+.sg-card.is-banned .sg-card-art img {
+	filter: grayscale(85%) brightness(0.66);
+}
+.sg-card.is-banned .sg-card-title {
+	color: #f3aaa0;
+	text-decoration: line-through;
+}
+.sg-card-ban-btn {
+	position: absolute;
+	right: 5px;
+	bottom: 5px;
+	z-index: 4;
+	padding: 1px 6px;
+	border-radius: 4px;
+	border: 1px solid rgba(226, 184, 96, 0.56);
+	background: rgba(20, 13, 8, 0.86);
+	color: #f5dfb0;
+	font-size: 10px;
+	font-weight: 700;
+	cursor: pointer;
+	line-height: 1.35;
+}
+.sg-card-ban-btn:hover {
+	border-color: #ff9c8a;
+	background: rgba(182, 42, 28, 0.9);
+	color: #fff4f2;
+}
+.sg-card-ban-btn.is-banned {
+	border-color: #ff9c8a;
+	background: rgba(182, 42, 28, 0.92);
+	color: #fff4f2;
+}
+.sg-btn.is-ban {
+	background: linear-gradient(180deg, #b83a2a, #742016);
+	border-color: #ff9c8a;
+	color: #fff4f2;
 }
 .sg-card-foot {
 	padding: 6px 7px;
@@ -1518,6 +1658,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 	if (!document.getElementById(HOST_ID)) return;
 
 	const catalog = collectCatalog(skinsIndex);
+	installShoushaBanFilter();
 	backdrop.textContent = '';
 
 	const state = {
@@ -1527,7 +1668,9 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		search: '',
 		onlyWithSkin: false,
 		onlyFav: false,
+		onlyBanned: false,
 		onlyEquipped: false,
+		batchBanMode: false,
 		page: 1,
 		detailOpen: false,
 	};
@@ -1594,8 +1737,9 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 
 	const tSkin = mkToggle('仅看有皮肤', v => { state.onlyWithSkin = v; state.page = 1; renderGrid(); });
 	const tFav = mkToggle('仅看收藏', v => { state.onlyFav = v; state.page = 1; renderGrid(); });
+	const tBanned = mkToggle('仅看已禁用', v => { state.onlyBanned = v; state.page = 1; renderGrid(); });
 	const tEq = mkToggle('仅看已穿戴', v => { state.onlyEquipped = v; state.page = 1; renderGrid(); });
-	togglesBox.append(tSkin.lbl, tFav.lbl, tEq.lbl);
+	togglesBox.append(tSkin.lbl, tFav.lbl, tBanned.lbl, tEq.lbl);
 
 	const closeBtn = document.createElement('button');
 	closeBtn.className = 'sg-close-btn';
@@ -1611,10 +1755,26 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 	const sidebar = document.createElement('div');
 	sidebar.className = 'sg-sidebar';
 	const packBtns = new Map();
+	const packBanBtns = new Map();
+
+	const syncSidebarBanState = () => {
+		for (const [pid, rowBtn] of packBtns.entries()) {
+			if (pid === 'all') continue;
+			const banned = isPackBanned(pid);
+			rowBtn.classList.toggle('is-banned', banned);
+			const banBtn = packBanBtns.get(pid);
+			if (banBtn) {
+				banBtn.classList.toggle('is-banned', banned);
+				banBtn.textContent = banned ? '已禁' : '禁';
+				banBtn.title = banned ? '点击恢复启用该武将包' : '点击禁用整个武将包';
+			}
+		}
+	};
 
 	const addPackBtn = (id, label, count, isThird) => {
-		const b = document.createElement('button');
+		const b = document.createElement('div');
 		b.className = `sg-pack-btn${isThird ? ' is-third' : ''}`;
+		b.setAttribute('role', 'button');
 		const nm = document.createElement('span');
 		nm.className = 'sg-pack-name';
 		nm.textContent = label;
@@ -1622,6 +1782,25 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		ct.className = 'sg-pack-count';
 		ct.textContent = String(count);
 		b.append(nm, ct);
+		if (id !== 'all') {
+			const banBtn = document.createElement('button');
+			banBtn.type = 'button';
+			banBtn.className = 'sg-pack-ban-btn';
+			banBtn.addEventListener('click', ev => {
+				ev.stopPropagation();
+				const res = togglePackBan(id);
+				if (res.blockedLastPack) {
+					showToast(shadow, '至少需保留 1 个启用中的武将包');
+					return;
+				}
+				syncSidebarBanState();
+				renderBanBar();
+				renderGrid();
+				showToast(shadow, res.banned ? `已禁用武将包：${label}（进局生效）` : `已恢复武将包：${label}`);
+			});
+			packBanBtns.set(id, banBtn);
+			b.appendChild(banBtn);
+		}
 		b.addEventListener('click', () => {
 			state.packId = id;
 			state.page = 1;
@@ -1632,12 +1811,109 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 	};
 
 	addPackBtn('all', '全部武将', catalog.characters.length, false);
+	const knownPackIds = new Set();
 	for (const p of catalog.packs) {
+		knownPackIds.add(p.id);
 		addPackBtn(p.id, p.name, p.count, p.isThirdParty);
+	}
+	// 兜底显示已禁用但当前未加载进 catalog 的扩展包，确保随时可一键恢复
+	for (const bpid of getBannedPacks()) {
+		if (knownPackIds.has(bpid)) continue;
+		addPackBtn(bpid, PACK_FALLBACK_NAMES[bpid] || lib.translate?.[`${bpid}_character_config`] || bpid, 0, true);
 	}
 
 	const main = document.createElement('div');
 	main.className = 'sg-main';
+
+	const banBar = document.createElement('div');
+	banBar.className = 'sg-ban-bar';
+	const banBarSummary = document.createElement('span');
+	const banBarActions = document.createElement('div');
+	banBarActions.className = 'sg-ban-bar-actions';
+	banBar.append(banBarSummary, banBarActions);
+
+	const renderBanBar = () => {
+		const { packCount, charCount } = getBanCounts();
+		banBar.classList.toggle('is-hidden', state.mode === 'skins');
+		const modeHint = state.batchBanMode
+			? '【批量点选模式已开启】直接点击武将卡即可快速禁/启'
+			: '右键卡片或点右下角「禁」也可快捷禁/启单个武将';
+		banBarSummary.textContent = `已禁 ${packCount} 个武将包 · ${charCount} 名武将 ｜ ${modeHint}`;
+		banBarActions.textContent = '';
+
+		if (state.packId !== 'all') {
+			const curPackBanned = isPackBanned(state.packId);
+			const packObj = catalog.packs.find(p => p.id === state.packId);
+			const packName = packObj?.name || PACK_FALLBACK_NAMES[state.packId] || state.packId;
+			const packCharIds = catalog.characters.filter(c => c.packId === state.packId).map(c => c.id);
+
+			const togglePackBtn = document.createElement('button');
+			togglePackBtn.type = 'button';
+			togglePackBtn.className = `sg-ban-mini-btn${curPackBanned ? ' is-active' : ' is-danger'}`;
+			togglePackBtn.textContent = curPackBanned ? '启用此包' : '禁用整包';
+			togglePackBtn.onclick = () => {
+				const res = togglePackBan(state.packId);
+				if (res.blockedLastPack) {
+					showToast(shadow, '至少需保留 1 个启用中的武将包');
+					return;
+				}
+				syncSidebarBanState();
+				renderBanBar();
+				renderGrid();
+				showToast(shadow, res.banned ? `已禁用武将包：${packName}` : `已恢复武将包：${packName}`);
+			};
+			banBarActions.appendChild(togglePackBtn);
+
+			if (packCharIds.length > 0) {
+				const banAllBtn = document.createElement('button');
+				banAllBtn.type = 'button';
+				banAllBtn.className = 'sg-ban-mini-btn';
+				banAllBtn.textContent = '本包武将全禁';
+				banAllBtn.onclick = () => {
+					batchSetCharsBan(packCharIds, true);
+					renderBanBar();
+					renderGrid();
+					showToast(shadow, `已禁用「${packName}」内 ${packCharIds.length} 名武将`);
+				};
+				const unbanAllBtn = document.createElement('button');
+				unbanAllBtn.type = 'button';
+				unbanAllBtn.className = 'sg-ban-mini-btn';
+				unbanAllBtn.textContent = '本包武将全开';
+				unbanAllBtn.onclick = () => {
+					batchSetCharsBan(packCharIds, false);
+					renderBanBar();
+					renderGrid();
+					showToast(shadow, `已解除「${packName}」内 ${packCharIds.length} 名武将的禁用`);
+				};
+				banBarActions.append(banAllBtn, unbanAllBtn);
+			}
+		}
+
+		const batchBtn = document.createElement('button');
+		batchBtn.type = 'button';
+		batchBtn.className = `sg-ban-mini-btn${state.batchBanMode ? ' is-active' : ''}`;
+		batchBtn.textContent = state.batchBanMode ? '退出批量点选' : '批量点选禁用';
+		batchBtn.onclick = () => {
+			state.batchBanMode = !state.batchBanMode;
+			renderBanBar();
+		};
+		banBarActions.appendChild(batchBtn);
+
+		const clearBtn = document.createElement('button');
+		clearBtn.type = 'button';
+		clearBtn.className = 'sg-ban-mini-btn';
+		clearBtn.textContent = '清空全部禁用';
+		clearBtn.disabled = packCount + charCount === 0;
+		clearBtn.onclick = () => {
+			const res = clearAllBans();
+			syncSidebarBanState();
+			renderBanBar();
+			renderGrid();
+			showToast(shadow, `已清空禁用（恢复 ${res.clearedPacks} 个武将包、${res.clearedChars} 名武将）`);
+		};
+		banBarActions.appendChild(clearBtn);
+	};
+
 	const gridScroll = document.createElement('div');
 	gridScroll.className = 'sg-grid-scroll';
 	const grid = document.createElement('div');
@@ -1646,7 +1922,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 
 	const pager = document.createElement('div');
 	pager.className = 'sg-pager';
-	main.append(gridScroll, pager);
+	main.append(banBar, gridScroll, pager);
 
 	body.append(sidebar, main);
 	backdrop.append(topbar, body);
@@ -1832,6 +2108,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			SEX_LABELS[entry.sex] || entry.sex,
 			entry.hpText ? `体力 ${entry.hpText}` : null,
 			packInfo ? `武将包：${packInfo.name}` : null,
+			isPackBanned(entry.packId) ? '所属武将包已禁用' : null,
 			`皮肤 ${entry.skins.length} 款`,
 			`ID: ${entry.id}`,
 		].filter(Boolean);
@@ -1982,6 +2259,21 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			showToast(shadow, fav ? `已收藏 ${entry.name}` : `已取消收藏 ${entry.name}`);
 		});
 
+		const banBtn = document.createElement('button');
+		const syncBanBtn = () => {
+			const banned = isCharBanned(entry.id);
+			banBtn.className = `sg-btn${banned ? ' is-ban' : ''}`;
+			banBtn.textContent = banned ? '已禁用（点击恢复）' : '禁用此武将';
+		};
+		syncBanBtn();
+		banBtn.addEventListener('click', () => {
+			const banned = toggleCharBan(entry.id);
+			syncBanBtn();
+			renderBanBar();
+			renderGrid();
+			showToast(shadow, banned ? `已禁用武将：${entry.name}（全模式立即生效）` : `已恢复启用武将：${entry.name}`);
+		});
+
 		equipBtn.addEventListener('click', () => {
 			const opt = options[selectedIdx] || options[0];
 			if (opt.relPath) {
@@ -2000,7 +2292,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		dClose.textContent = '关闭';
 		dClose.addEventListener('click', closeDetail);
 
-		dFoot.append(favBtn, equipBtn, dClose);
+		dFoot.append(banBtn, favBtn, equipBtn, dClose);
 		modal.append(dBody, dFoot);
 		mask.appendChild(modal);
 		shadow.appendChild(mask);
@@ -2048,6 +2340,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				if (!matchGroup(c.group, state.group)) return false;
 				if (state.onlyWithSkin && c.skins.length === 0) return false;
 				if (state.onlyFav && !isFavourite(c.id)) return false;
+				if (state.onlyBanned && !getCharBanReason(c.id, c.packId)) return false;
 				if (state.search && !c.searchText.includes(state.search)) return false;
 				return true;
 			});
@@ -2065,11 +2358,12 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			}
 
 			for (const c of pageItems) {
+				const banReason = getCharBanReason(c.id, c.packId);
 				const card = document.createElement('div');
-				card.className = 'sg-card';
+				card.className = `sg-card${banReason ? ' is-banned' : ''}`;
 				const eq = getEquippedSkin(c.id);
 				const gInfo = GROUP_COLORS[c.group];
-				if (gInfo) card.style.borderColor = gInfo.border;
+				if (gInfo && !banReason) card.style.borderColor = gInfo.border;
 
 				const art = document.createElement('div');
 				art.className = 'sg-card-art';
@@ -2093,6 +2387,12 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 
 				const br = document.createElement('div');
 				br.className = 'sg-badges-right';
+				if (banReason) {
+					const bb = document.createElement('span');
+					bb.className = 'sg-badge-banned';
+					bb.textContent = banReason === 'char' ? '已禁用' : '包已禁';
+					br.appendChild(bb);
+				}
 				if (isFavourite(c.id)) {
 					const fb = document.createElement('span');
 					fb.className = 'sg-badge-fav';
@@ -2112,6 +2412,21 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				}
 				art.appendChild(br);
 
+				const isSelfBanned = isCharBanned(c.id);
+				const qBanBtn = document.createElement('button');
+				qBanBtn.type = 'button';
+				qBanBtn.className = `sg-card-ban-btn${isSelfBanned ? ' is-banned' : ''}`;
+				qBanBtn.textContent = isSelfBanned ? '启' : '禁';
+				qBanBtn.title = isSelfBanned ? '点击恢复启用此武将' : '点击禁用此武将';
+				qBanBtn.addEventListener('click', ev => {
+					ev.stopPropagation();
+					const nextBanned = toggleCharBan(c.id);
+					renderBanBar();
+					renderGrid();
+					showToast(shadow, nextBanned ? `已禁用武将：${c.name}` : `已恢复启用武将：${c.name}`);
+				});
+				art.appendChild(qBanBtn);
+
 				const foot = document.createElement('div');
 				foot.className = 'sg-card-foot';
 				const t = document.createElement('div');
@@ -2123,7 +2438,24 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				foot.append(t, sub);
 
 				card.append(art, foot);
-				card.addEventListener('click', () => openDetail(c.id));
+				card.addEventListener('click', () => {
+					if (state.batchBanMode) {
+						const nextBanned = toggleCharBan(c.id);
+						renderBanBar();
+						renderGrid();
+						showToast(shadow, nextBanned ? `已禁用武将：${c.name}` : `已恢复启用武将：${c.name}`);
+					} else {
+						openDetail(c.id);
+					}
+				});
+				card.addEventListener('contextmenu', ev => {
+					ev.preventDefault();
+					ev.stopPropagation();
+					const nextBanned = toggleCharBan(c.id);
+					renderBanBar();
+					renderGrid();
+					showToast(shadow, nextBanned ? `已禁用武将：${c.name}` : `已恢复启用武将：${c.name}`);
+				});
 				grid.appendChild(card);
 			}
 		} else {
@@ -2217,6 +2549,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		sidebar.classList.toggle('is-hidden', state.mode === 'skins');
 		tSkin.lbl.style.display = state.mode === 'characters' ? '' : 'none';
 		tFav.lbl.style.display = state.mode === 'characters' ? '' : 'none';
+		tBanned.lbl.style.display = state.mode === 'characters' ? '' : 'none';
 		tEq.lbl.style.display = state.mode === 'skins' ? '' : 'none';
 
 		for (const [gid, btn] of groupBtns.entries()) {
@@ -2225,6 +2558,8 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		for (const [pid, btn] of packBtns.entries()) {
 			btn.classList.toggle('is-active', pid === state.packId);
 		}
+		syncSidebarBanState();
+		renderBanBar();
 		renderGrid();
 	};
 

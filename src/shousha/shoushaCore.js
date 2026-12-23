@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.5.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.6.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -22,6 +22,7 @@ import {
   resetLlmCircuitBreaker,
 } from './shoushaLlmAI.js';
 import { openShoushaGallery } from './shoushaGallery.js';
+import { getBannedPacks, getBanCounts, installShoushaBanFilter } from './shoushaBanManager.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
 import { initShoushaSocial, openSocialPanel, throwShoushaReaction } from './shoushaSocial.js';
 import {
@@ -34,7 +35,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.5.0';
+const EXT_VERSION = '2.6.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -302,6 +303,12 @@ function applyCharacterPool(overrideMode = null, overrideThirdParty = null) {
     next = [...new Set([...knownOfficial, ...enabledThird])];
   } else {
     next = [...new Set([...availableOfficial, ...enabledThird])];
+  }
+
+  const bannedPackSet = new Set(getBannedPacks());
+  const filteredNext = next.filter((id) => !bannedPackSet.has(id));
+  if (filteredNext.length > 0) {
+    next = filteredNext;
   }
 
   if (next.length > 0) {
@@ -624,6 +631,26 @@ function openPanel() {
   }
   extSec.appendChild(packList);
   panes.match.appendChild(extSec);
+
+  const banSec = createSection('禁用武将包与武将（全模式即时生效）');
+  const banRow = document.createElement('div');
+  banRow.className = 'shousha-vol-head';
+  const banCounts = getBanCounts();
+  const banInfo = document.createElement('span');
+  banInfo.className = 'shousha-hint';
+  banInfo.style.marginTop = '0';
+  banInfo.textContent = `当前已禁用 ${banCounts.packCount} 个武将包 · ${banCounts.charCount} 名武将`;
+  const openBanBtn = document.createElement('button');
+  openBanBtn.type = 'button';
+  openBanBtn.className = 'shousha-btn is-primary';
+  openBanBtn.textContent = '打开图鉴管理禁用';
+  openBanBtn.onclick = () => {
+    closePanel();
+    openShoushaGallery({ mode: 'characters' });
+  };
+  banRow.append(banInfo, openBanBtn);
+  banSec.appendChild(banRow);
+  panes.match.appendChild(banSec);
 
   const splashSec = createSection('启动流程');
   const splashList = document.createElement('div');
@@ -1889,6 +1916,7 @@ export function initShoushaPrecontent() {
     lib.onload2.push(() => backfillModeConfig());
   }
   setupOutcropAvatar();
+  installShoushaBanFilter();
   const preResult = applyCharacterPool();
   console.log(
     `[SHOUSHA-UI] 零前置手杀原版UI precontent v${EXT_VERSION}`,
@@ -1898,6 +1926,7 @@ export function initShoushaPrecontent() {
 
 export function initShoushaContent() {
   backfillModeConfig();
+  installShoushaBanFilter();
   setupOutcropAvatar();
   loadStylesheet();
   applyCompactTopbar();
