@@ -13,7 +13,11 @@ import { findConfirmButton } from './shoushaHandFeel.js';
 
 const SKILL_KEY_INDEX = { q: 0, w: 1, e: 2, r: 3 };
 
-function isTypingTarget(el) {
+function isTypingTarget(evOrEl) {
+	const el =
+		evOrEl && typeof evOrEl.composedPath === 'function'
+			? evOrEl.composedPath()[0] || evOrEl.target
+			: evOrEl;
 	if (!el) return false;
 	const tag = (el.tagName || '').toUpperCase();
 	if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
@@ -127,7 +131,7 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 
 	window.addEventListener('keydown', ev => {
 		if (window.inSplash) return;
-		if (isTypingTarget(ev.target)) return;
+		if (isTypingTarget(ev)) return;
 
 		// Alt+S：开关手杀总控面板
 		if (ev.altKey && (ev.key === 's' || ev.key === 'S')) {
@@ -204,7 +208,7 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 	// 右键流畅取消选中（不弹出原生菜单或突然暂停整局）
 	window.addEventListener('contextmenu', ev => {
 		if (window.inSplash) return;
-		if (isTypingTarget(ev.target)) return;
+		if (isTypingTarget(ev)) return;
 		if (isPanelOpen?.()) {
 			ev.preventDefault();
 			onClosePanel?.();

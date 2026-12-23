@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.3.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.4.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -11,6 +11,16 @@ import { initShoushaChooseChar } from './shoushaChooseChar.js';
 import { initShoushaControls } from './shoushaControls.js';
 import { initShoushaHandFeel } from './shoushaHandFeel.js';
 import { initShoushaProAI } from './shoushaProAI.js';
+import {
+  initShoushaLlmAI,
+  LLM_PROVIDERS,
+  getLlmConfig,
+  saveLlmConfig,
+  fetchLlmModels,
+  testLlmConnection,
+  getLlmRuntimeStats,
+  resetLlmCircuitBreaker,
+} from './shoushaLlmAI.js';
 import { openShoushaGallery } from './shoushaGallery.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
 import { initShoushaSocial, openSocialPanel, throwShoushaReaction } from './shoushaSocial.js';
@@ -24,7 +34,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.3.0';
+const EXT_VERSION = '2.4.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -856,6 +866,355 @@ function openPanel() {
   aiSec.appendChild(aiHint);
   panes.control.appendChild(aiSec);
 
+  // ---------------- 大模型 API 接管人机（一键拉取模型） ----------------
+  const llmSec = createSection('大模型 API 接管人机（一键拉取模型 · 零作弊）');
+  const llmCard = document.createElement('div');
+  llmCard.className = 'shousha-llm-card';
+  const llmCfg = getLlmConfig();
+
+  const llmEnableRow = createSwitchRow(
+    '启用大模型 API 战术大脑（超时/异常秒切本地宗师 AI）',
+    llmCfg.enabled,
+    (v) => {
+      saveLlmConfig({ enabled: v });
+      refreshLlmStatsUi();
+    },
+  );
+  llmCard.appendChild(llmEnableRow.row);
+
+  const presetLabel = document.createElement('div');
+  presetLabel.className = 'shousha-llm-sub';
+  presetLabel.textContent = '服务商预设（点击自动填入接口地址）';
+  llmCard.appendChild(presetLabel);
+
+  const presetGrid = document.createElement('div');
+  presetGrid.className = 'shousha-llm-presets';
+  const presetBtns = [];
+
+  const urlInput = document.createElement('input');
+  urlInput.type = 'text';
+  urlInput.className = 'shousha-llm-input';
+  urlInput.placeholder = '例如：https://api.deepseek.com/v1 或 http://localhost:11434/v1';
+  urlInput.value = llmCfg.baseUrl;
+  urlInput.spellcheck = false;
+
+  const keyInput = document.createElement('input');
+  keyInput.type = 'password';
+  keyInput.className = 'shousha-llm-input';
+  keyInput.placeholder = 'API Key（本地 Ollama/LM Studio 可留空）';
+  keyInput.value = llmCfg.apiKey;
+  keyInput.autocomplete = 'off';
+  keyInput.spellcheck = false;
+
+  const modelSelect = document.createElement('select');
+  modelSelect.className = 'shousha-llm-select';
+
+  const modelInput = document.createElement('input');
+  modelInput.type = 'text';
+  modelInput.className = 'shousha-llm-input';
+  modelInput.placeholder = '也可手动输入模型 ID，如 deepseek-chat';
+  modelInput.value = llmCfg.model;
+  modelInput.spellcheck = false;
+
+  const llmStatus = document.createElement('div');
+  llmStatus.className = 'shousha-llm-status';
+  const setLlmStatus = (text, kind = '') => {
+    llmStatus.textContent = text;
+    llmStatus.classList.remove('is-ok', 'is-err', 'is-busy');
+    if (kind) llmStatus.classList.add(kind);
+  };
+
+  const populateModelSelect = (models, activeModel) => {
+    modelSelect.innerHTML = '';
+    const merged = [];
+    const seen = new Set();
+    const addOpt = (id) => {
+      const v = typeof id === 'string' ? id.trim() : '';
+      if (!v || seen.has(v)) return;
+      seen.add(v);
+      merged.push(v);
+    };
+    if (activeModel) addOpt(activeModel);
+    if (Array.isArray(models)) models.forEach(addOpt);
+
+    if (merged.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '（点击右侧「一键拉取模型」）';
+      modelSelect.appendChild(opt);
+      return;
+    }
+    for (const id of merged) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      if (id === activeModel) opt.selected = true;
+      modelSelect.appendChild(opt);
+    }
+  };
+  populateModelSelect(llmCfg.modelsCache, llmCfg.model);
+
+  const syncPresetActive = (providerId) => {
+    for (const item of presetBtns) {
+      item.btn.classList.toggle('is-active', item.id === providerId);
+    }
+  };
+
+  for (const p of LLM_PROVIDERS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `shousha-btn shousha-llm-chip${llmCfg.provider === p.id ? ' is-active' : ''}`;
+    b.textContent = p.label;
+    b.onclick = () => {
+      const patch = { provider: p.id };
+      if (p.baseUrl) {
+        urlInput.value = p.baseUrl;
+        patch.baseUrl = p.baseUrl;
+      }
+      if (p.suggestedModel && !modelInput.value.trim()) {
+        modelInput.value = p.suggestedModel;
+        patch.model = p.suggestedModel;
+        populateModelSelect(getLlmConfig().modelsCache, p.suggestedModel);
+      }
+      saveLlmConfig(patch);
+      syncPresetActive(p.id);
+      setLlmStatus(
+        p.requiresKey
+          ? `已切换 ${p.label}，填写 Key 后点「一键拉取模型」`
+          : `已切换 ${p.label}，可直接点「一键拉取模型」`,
+        '',
+      );
+    };
+    presetBtns.push({ id: p.id, btn: b });
+    presetGrid.appendChild(b);
+  }
+  llmCard.appendChild(presetGrid);
+
+  const urlRow = document.createElement('div');
+  urlRow.className = 'shousha-llm-row';
+  const urlLbl = document.createElement('span');
+  urlLbl.className = 'shousha-llm-lbl';
+  urlLbl.textContent = '接口地址';
+  urlInput.addEventListener('change', () => {
+    saveLlmConfig({ baseUrl: urlInput.value.trim() });
+  });
+  urlRow.append(urlLbl, urlInput);
+  llmCard.appendChild(urlRow);
+
+  const keyRow = document.createElement('div');
+  keyRow.className = 'shousha-llm-row';
+  const keyLbl = document.createElement('span');
+  keyLbl.className = 'shousha-llm-lbl';
+  keyLbl.textContent = 'API Key';
+  const keyToggle = document.createElement('button');
+  keyToggle.type = 'button';
+  keyToggle.className = 'shousha-vol-mini-btn';
+  keyToggle.textContent = '显示';
+  keyToggle.onclick = () => {
+    const show = keyInput.type === 'password';
+    keyInput.type = show ? 'text' : 'password';
+    keyToggle.textContent = show ? '隐藏' : '显示';
+  };
+  keyInput.addEventListener('change', () => {
+    saveLlmConfig({ apiKey: keyInput.value.trim() });
+  });
+  keyRow.append(keyLbl, keyInput, keyToggle);
+  llmCard.appendChild(keyRow);
+
+  const modelRow = document.createElement('div');
+  modelRow.className = 'shousha-llm-row';
+  const modelLbl = document.createElement('span');
+  modelLbl.className = 'shousha-llm-lbl';
+  modelLbl.textContent = '选择模型';
+  modelSelect.addEventListener('change', () => {
+    const val = modelSelect.value.trim();
+    if (val) {
+      modelInput.value = val;
+      saveLlmConfig({ model: val });
+    }
+  });
+  const fetchBtn = document.createElement('button');
+  fetchBtn.type = 'button';
+  fetchBtn.className = 'shousha-btn is-primary shousha-llm-action';
+  fetchBtn.textContent = '一键拉取模型';
+  modelRow.append(modelLbl, modelSelect, fetchBtn);
+  llmCard.appendChild(modelRow);
+
+  const manualRow = document.createElement('div');
+  manualRow.className = 'shousha-llm-row';
+  const manualLbl = document.createElement('span');
+  manualLbl.className = 'shousha-llm-lbl';
+  manualLbl.textContent = '当前模型';
+  modelInput.addEventListener('change', () => {
+    const val = modelInput.value.trim();
+    saveLlmConfig({ model: val });
+    populateModelSelect(getLlmConfig().modelsCache, val);
+  });
+  const testBtn = document.createElement('button');
+  testBtn.type = 'button';
+  testBtn.className = 'shousha-btn shousha-llm-action';
+  testBtn.textContent = '测试连通';
+  manualRow.append(manualLbl, modelInput, testBtn);
+  llmCard.appendChild(manualRow);
+
+  fetchBtn.onclick = async () => {
+    const curUrl = urlInput.value.trim();
+    const curKey = keyInput.value.trim();
+    saveLlmConfig({ baseUrl: curUrl, apiKey: curKey });
+    fetchBtn.disabled = true;
+    fetchBtn.textContent = '拉取中…';
+    setLlmStatus('正在连接接口并拉取可用模型…', 'is-busy');
+    const res = await fetchLlmModels({ baseUrl: curUrl, apiKey: curKey, timeoutMs: 10000 });
+    fetchBtn.disabled = false;
+    fetchBtn.textContent = '一键拉取模型';
+    if (res.ok) {
+      const updated = getLlmConfig();
+      if (res.baseUrl) urlInput.value = res.baseUrl;
+      modelInput.value = updated.model;
+      populateModelSelect(res.models, updated.model);
+      setLlmStatus(`${res.message}，当前已选：${updated.model}`, 'is-ok');
+    } else {
+      setLlmStatus(res.message, 'is-err');
+    }
+  };
+
+  testBtn.onclick = async () => {
+    const curUrl = urlInput.value.trim();
+    const curKey = keyInput.value.trim();
+    const curModel = modelInput.value.trim() || modelSelect.value.trim();
+    saveLlmConfig({ baseUrl: curUrl, apiKey: curKey, model: curModel });
+    testBtn.disabled = true;
+    testBtn.textContent = '测速中…';
+    setLlmStatus('正在发送连通测速请求…', 'is-busy');
+    const res = await testLlmConnection({
+      baseUrl: curUrl,
+      apiKey: curKey,
+      model: curModel,
+      timeoutMs: 10000,
+    });
+    testBtn.disabled = false;
+    testBtn.textContent = '测试连通';
+    setLlmStatus(res.message, res.ok ? 'is-ok' : 'is-err');
+    refreshLlmStatsUi();
+  };
+
+  llmCard.appendChild(llmStatus);
+  setLlmStatus(
+    llmCfg.model
+      ? `本地仅存配置不上传 · 当前模型：${llmCfg.model}`
+      : 'Key 仅保存在本地配置，不会打印日志或上传；先拉取或填写模型',
+    '',
+  );
+
+  // 介入策略 / 超时 / 回合上限
+  const tuneRow = document.createElement('div');
+  tuneRow.className = 'shousha-llm-tune';
+
+  const mkSelectWrap = (title, options, curVal, onChange) => {
+    const wrap = document.createElement('label');
+    wrap.className = 'shousha-llm-tune-item';
+    const span = document.createElement('span');
+    span.textContent = title;
+    const sel = document.createElement('select');
+    sel.className = 'shousha-llm-select';
+    for (const optDef of options) {
+      const o = document.createElement('option');
+      o.value = String(optDef.val);
+      o.textContent = optDef.label;
+      if (String(curVal) === String(optDef.val)) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => onChange(sel.value));
+    wrap.append(span, sel);
+    return wrap;
+  };
+
+  tuneRow.append(
+    mkSelectWrap(
+      '介入策略',
+      [
+        { val: 'key_only', label: '关键博弈（省流推荐）' },
+        { val: 'full', label: '全流程参与' },
+      ],
+      llmCfg.scope,
+      (v) => saveLlmConfig({ scope: v }),
+    ),
+    mkSelectWrap(
+      '超时回退',
+      [
+        { val: 2500, label: '2.5 秒' },
+        { val: 4000, label: '4 秒（推荐）' },
+        { val: 6000, label: '6 秒' },
+        { val: 10000, label: '10 秒' },
+      ],
+      llmCfg.timeoutMs,
+      (v) => saveLlmConfig({ timeoutMs: Number(v) }),
+    ),
+    mkSelectWrap(
+      '每回合上限',
+      [
+        { val: 3, label: '3 次' },
+        { val: 4, label: '4 次（推荐）' },
+        { val: 6, label: '6 次' },
+        { val: 8, label: '8 次' },
+      ],
+      llmCfg.maxCallsPerTurn,
+      (v) => saveLlmConfig({ maxCallsPerTurn: Number(v) }),
+    ),
+  );
+  llmCard.appendChild(tuneRow);
+
+  llmCard.appendChild(
+    createSwitchRow('顶部轻量显示 AI 战术思路气泡', llmCfg.showThought, (v) => {
+      saveLlmConfig({ showThought: v });
+    }).row,
+  );
+
+  // 可折叠自定义提示词
+  const promptDetails = document.createElement('details');
+  promptDetails.className = 'shousha-llm-details';
+  const promptSummary = document.createElement('summary');
+  promptSummary.textContent = '自定义补充提示词（可选 · 例如：优先集火主公 / 稳健留桃闪）';
+  const promptArea = document.createElement('textarea');
+  promptArea.className = 'shousha-llm-textarea';
+  promptArea.rows = 3;
+  promptArea.maxLength = 400;
+  promptArea.placeholder = '在此补充你希望 AI 遵循的风格偏好（最多 400 字），留空即使用内置宗师提示词';
+  promptArea.value = llmCfg.customPrompt;
+  promptArea.addEventListener('change', () => {
+    saveLlmConfig({ customPrompt: promptArea.value.trim().slice(0, 400) });
+  });
+  promptDetails.append(promptSummary, promptArea);
+  llmCard.appendChild(promptDetails);
+
+  // 实时运行统计与熔断复位
+  const statsBar = document.createElement('div');
+  statsBar.className = 'shousha-llm-stats';
+  const statsText = document.createElement('span');
+  const resetCbBtn = document.createElement('button');
+  resetCbBtn.type = 'button';
+  resetCbBtn.className = 'shousha-vol-mini-btn';
+  resetCbBtn.textContent = '重置熔断';
+  resetCbBtn.style.display = 'none';
+  resetCbBtn.onclick = () => {
+    resetLlmCircuitBreaker();
+    setLlmStatus('已手动重置熔断状态', 'is-ok');
+    refreshLlmStatsUi();
+  };
+  statsBar.append(statsText, resetCbBtn);
+  llmCard.appendChild(statsBar);
+
+  function refreshLlmStatsUi() {
+    const st = getLlmRuntimeStats();
+    const stateTag = st.circuitOpen ? '熔断冷却中' : (getLlmConfig().enabled ? '待命中' : '未启用');
+    statsText.textContent = `状态:${stateTag} · 调用${st.calls}次 / 成功${st.successes} / 降级${st.fallbacks}${st.avgLatencyMs > 0 ? ` · 均耗${st.avgLatencyMs}ms` : ''}${st.lastReason ? ` · 上次:${st.lastReason}` : ''}`;
+    resetCbBtn.style.display = st.circuitOpen || st.consecutiveErrors > 0 ? 'inline-block' : 'none';
+  }
+  refreshLlmStatsUi();
+
+  llmSec.appendChild(llmCard);
+  panes.control.appendChild(llmSec);
+
   const barSec = createSection('局内进度条样式');
   barSec.appendChild(
     createChoiceGrid(PRESET_PROGRESS_BARS, lib.config?.[`extension_${EXT_NAME}_jindutiaoYangshi`] ?? '1', (id) => {
@@ -1560,6 +1919,7 @@ export function initShoushaContent() {
   initShoushaChooseChar();
   initShoushaHandFeel();
   initShoushaProAI();
+  initShoushaLlmAI();
   initShoushaSocial();
   installVersusFreeChoosePatch();
   syncQuickFabVisibility();
