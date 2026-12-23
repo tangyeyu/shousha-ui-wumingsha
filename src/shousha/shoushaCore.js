@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.8.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.9.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -13,7 +13,7 @@ import { openShoushaGallery } from './shoushaGallery.js';
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.8.0';
+const EXT_VERSION = '1.9.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -1039,11 +1039,46 @@ function showMvpBanner(result) {
   shadow.appendChild(mask);
 }
 
+function updateRankedSettlement(result) {
+  if (!window.__shoushaRankedMode) return;
+  window.__shoushaRankedMode = false;
+  const raw = lib.config?.tianti_versus_two;
+  const state = raw && typeof raw === 'object'
+    ? {
+      xxingnum: Math.max(0, Number(raw.xxingnum) || 0),
+      count: Math.max(0, Number(raw.count) || 0),
+      top: Math.max(1, Number(raw.top) || 100),
+    }
+    : { xxingnum: 20, count: 60, top: 100 };
+
+  if (result === true) {
+    state.xxingnum += 1;
+    state.count += 25;
+    if (state.count >= state.top) {
+      state.count -= state.top;
+      state.xxingnum += 1;
+    }
+  } else if (result === false) {
+    if (state.count >= state.top) {
+      state.count = Math.max(0, state.count - state.top);
+    } else if (state.xxingnum > 0) {
+      state.xxingnum -= 1;
+      state.count = Math.max(0, state.count - 10);
+    }
+  }
+  saveCfg('tianti_versus_two', state);
+}
+
 function wrapGameOver() {
   if (window.__shoushaCoreGameOverWrapped || typeof game.over !== 'function') return;
   window.__shoushaCoreGameOverWrapped = true;
   const origOver = game.over.bind(game);
   game.over = function (result, ...rest) {
+    try {
+      updateRankedSettlement(result);
+    } catch {
+      // 不阻断原生结算
+    }
     try {
       showMvpBanner(result);
     } catch {

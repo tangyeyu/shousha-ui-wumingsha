@@ -165,6 +165,98 @@ async function loadAtlas(key, pngUrl, jsonUrl) {
 	}
 }
 
+// ---------- 排位赛（天梯）段位计算（与原版手杀一致） ----------
+const PAIWEI_ROMAN = '○ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ';
+const PAIWEI_DEFAULT_STATE = { xxingnum: 20, count: 60, top: 100 };
+
+function getPaiweiState() {
+	const raw = lib.config?.tianti_versus_two;
+	if (!raw || typeof raw !== 'object') {
+		return { ...PAIWEI_DEFAULT_STATE };
+	}
+	return {
+		xxingnum: Math.max(0, Number(raw.xxingnum) || 0),
+		count: Math.max(0, Number(raw.count) || 0),
+		top: Math.max(1, Number(raw.top) || 100),
+	};
+}
+
+function getPaiweiRankInfo(xxingnum) {
+	const num = Math.max(0, Number(xxingnum) || 0);
+	if (num < 1) return { name: '青铜Ⅲ', star: 0, starLim: 2, level: 1, key: 'qingtong' };
+	if (num < 6) return { name: `青铜${PAIWEI_ROMAN[3 - Math.floor(num / 2)] || 'Ⅲ'}`, star: num % 2, starLim: 2, level: 1, key: 'qingtong' };
+	if (num < 18) {
+		const base = num - 6;
+		return { name: `白银${PAIWEI_ROMAN[3 - Math.floor(base / 4)] || 'Ⅲ'}`, star: base % 4, starLim: 4, level: 2, key: 'baiyin' };
+	}
+	if (num < 43) {
+		const base = num - 18;
+		return { name: `黄金${PAIWEI_ROMAN[5 - Math.floor(base / 5)] || 'Ⅴ'}`, star: base % 5, starLim: 5, level: 3, key: 'huangjin' };
+	}
+	if (num < 68) {
+		const base = num - 43;
+		return { name: `翡翠${PAIWEI_ROMAN[5 - Math.floor(base / 5)] || 'Ⅴ'}`, star: base % 5, starLim: 5, level: 4, key: 'feicui' };
+	}
+	if (num < 98) {
+		const base = num - 68;
+		return { name: `大师${PAIWEI_ROMAN[6 - Math.floor(base / 5)] || 'Ⅵ'}`, star: base % 5, starLim: 5, level: 5, key: 'dashi' };
+	}
+	return { name: '传说', star: num - 97, starLim: 1000, level: 6, key: 'chuanshuo' };
+}
+
+// ---------- 缓存式「开战」圆形青铜金章合成器（基于 kaizhan.png，零 PIXI/Spine 依赖） ----------
+let kaizhanBtnPromise = null;
+
+function drawSpinePart(ctx, img, part, cx, cy, scale = 1) {
+	const { x, y, w, h, rotated } = part;
+	ctx.save();
+	ctx.translate(cx, cy);
+	if (rotated) {
+		// Spine .atlas rotate:true 为逆时针 90° 存储，绘制时顺时针转回 90°
+		ctx.rotate(Math.PI / 2);
+		ctx.drawImage(img, x, y, h, w, -(h * scale) / 2, -(w * scale) / 2, h * scale, w * scale);
+	} else {
+		ctx.drawImage(img, x, y, w, h, -(w * scale) / 2, -(h * scale) / 2, w * scale, h * scale);
+	}
+	ctx.restore();
+}
+
+function getKaizhanButtonUrl(pngUrl) {
+	if (kaizhanBtnPromise) return kaizhanBtnPromise;
+	kaizhanBtnPromise = (async () => {
+		const img = await loadImage(pngUrl);
+		const canvas = document.createElement('canvas');
+		canvas.width = 260;
+		canvas.height = 260;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return '';
+
+		// 内核暗铜圆球
+		drawSpinePart(ctx, img, { x: 2, y: 647, w: 190, h: 190, rotated: false }, 130, 130, 0.94);
+		// 暖金火光底晕
+		ctx.save();
+		ctx.globalAlpha = 0.42;
+		drawSpinePart(ctx, img, { x: 819, y: 279, w: 96, h: 96, rotated: false }, 130, 130, 1.55);
+		ctx.restore();
+		// 外环青铜圈
+		drawSpinePart(ctx, img, { x: 2, y: 839, w: 200, h: 200, rotated: false }, 130, 130, 1.0);
+		// 上/下/左/右四段青铜浮雕弧饰
+		drawSpinePart(ctx, img, { x: 2, y: 74, w: 179, h: 89, rotated: true }, 130, 44, 0.86);
+		drawSpinePart(ctx, img, { x: 2, y: 255, w: 197, h: 100, rotated: true }, 130, 214, 0.82);
+		drawSpinePart(ctx, img, { x: 204, y: 777, w: 82, h: 174, rotated: true }, 44, 130, 0.84);
+		drawSpinePart(ctx, img, { x: 104, y: 278, w: 81, h: 174, rotated: false }, 216, 130, 0.84);
+		// 书法鎏金「开」「战」二字
+		drawSpinePart(ctx, img, { x: 490, y: 611, w: 123, h: 136, rotated: false }, 98, 126, 0.72);
+		drawSpinePart(ctx, img, { x: 354, y: 109, w: 123, h: 139, rotated: false }, 162, 134, 0.72);
+
+		return canvas.toDataURL('image/png');
+	})();
+	kaizhanBtnPromise.catch(() => {
+		kaizhanBtnPromise = null;
+	});
+	return kaizhanBtnPromise;
+}
+
 function extractFrame(atlas, frameName) {
 	if (!atlas) return null;
 	if (atlas.urls.has(frameName)) return atlas.urls.get(frameName);
@@ -241,12 +333,18 @@ function getModeCategories() {
 			titleFrame: 'mode1tt',
 			fallbackTitle: '经典场',
 			artFile: 'modeb/identity.png',
+			artW: 950,
+			artH: 555,
+			artX: 590,
+			artY: 256,
+			artScale: 0.67,
+			showShilian: true,
 			options: [
 				{
 					id: 'id5',
 					frame: '5pjz',
-					label: '五人军争',
-					desc: '经典 5 人身份局：主公、忠臣、反贼、内奸，节奏明快。',
+					label: '5人军争',
+					desc: '5人经典玩法升级版，解锁新手牌、新武将',
 					mode: 'identity',
 					submode: 'normal',
 					playerNumber: '5',
@@ -254,8 +352,8 @@ function getModeCategories() {
 				{
 					id: 'id8',
 					frame: '8pjz',
-					label: '八人军争',
-					desc: '标准 8 人身份局：博弈更深，完整还原经典军争体验。',
+					label: '8人军争',
+					desc: '8人经典玩法，更高难度，更大挑战',
 					mode: 'identity',
 					submode: 'normal',
 					playerNumber: '8',
@@ -264,7 +362,7 @@ function getModeCategories() {
 					id: 'guozhan',
 					frame: 'guowar',
 					label: '国战',
-					desc: '魏蜀吴群双将暗置，合纵连横，逐鹿天下。',
+					desc: '解锁国籍双将模式，讲究技巧',
 					mode: 'guozhan',
 					submode: 'normal',
 				},
@@ -272,14 +370,21 @@ function getModeCategories() {
 		},
 		doudizhu: {
 			titleFrame: 'hhddz',
+			titleScale: 0.56,
 			fallbackTitle: '欢乐斗地主',
 			artFile: 'modeb/doudizhu.png',
+			artW: 1070,
+			artH: 660,
+			artX: 560,
+			artY: 256,
+			artScale: 0.58,
+			showShilian: false,
 			options: [
 				{
 					id: 'ddz_normal',
 					frame: 'ddzxx',
 					label: '休闲场',
-					desc: '1v2 经典斗地主规则，地主强攻，双农配合反击。',
+					desc: '每日畅玩 1V2 经典斗地主，地主强攻，双农配合反击',
 					mode: 'doudizhu',
 					submode: 'normal',
 				},
@@ -287,7 +392,7 @@ function getModeCategories() {
 					id: 'ddz_huanle',
 					frame: 'ddzhl',
 					label: '欢乐场',
-					desc: '抢地主加倍欢乐玩法，节奏更快更刺激。',
+					desc: '抢地主加倍欢乐玩法，节奏更快更刺激',
 					mode: 'doudizhu',
 					submode: 'huanle',
 				},
@@ -295,53 +400,28 @@ function getModeCategories() {
 					id: 'ddz_binglin',
 					frame: 'ddzbl',
 					label: '兵临城下',
-					desc: '特殊兵临城下变体规则，体验不一样的对局。',
+					desc: '特殊兵临城下变体规则，体验不一样的对局',
 					mode: 'doudizhu',
 					submode: 'binglin',
 				},
 			],
 		},
-		rank: {
-			titleFrame: null,
-			fallbackTitle: '排位赛 · 对决',
-			artFile: 'modeb/versus.png',
-			options: [
-				{
-					id: 'v_two',
-					frame: 'tvt',
-					label: '欢乐成双 2V2',
-					desc: '双人对阵，配合出牌，最接近手杀排位赛节奏。',
-					mode: 'versus',
-					submode: 'two',
-				},
-				{
-					id: 'v_three',
-					frame: 'thvth',
-					label: '3V3 对决',
-					desc: '经典三人团队对决，统帅调度与前锋配合。',
-					mode: 'versus',
-					submode: 'three',
-				},
-				{
-					id: 'single',
-					frame: null,
-					label: '单挑对决',
-					desc: '1v1 单人对战，检验武将硬实力与细节操作。',
-					mode: 'single',
-					submode: null,
-				},
-			],
-		},
 		free: {
 			titleFrame: null,
-			fallbackTitle: '自由场 · 联机',
+			fallbackTitle: '自由场',
 			artFile: 'modeb/identity.png',
+			artW: 950,
+			artH: 555,
+			artX: 590,
+			artY: 256,
+			artScale: 0.67,
+			showShilian: false,
 			options: [
 				{
 					id: 'connect',
 					frame: null,
 					label: '联机大厅',
-					desc: '进入原生联机模式，连接房间或好友对战。',
+					desc: '进入原生联机模式，连接房间或好友对战',
 					mode: 'connect',
 					submode: null,
 				},
@@ -349,7 +429,7 @@ function getModeCategories() {
 					id: 'id_free',
 					frame: '8pjz',
 					label: '自由身份场',
-					desc: '使用当前已保存的身份人数与规则配置直接开局。',
+					desc: '使用当前已保存的身份人数与规则配置直接开局',
 					mode: 'identity',
 					submode: null,
 				},
@@ -357,7 +437,7 @@ function getModeCategories() {
 					id: 'chess',
 					frame: null,
 					label: '战棋模式',
-					desc: '棋盘走位战斗玩法，切换策略维度。',
+					desc: '棋盘走位战斗玩法，切换策略维度',
 					mode: 'chess',
 					submode: null,
 				},
@@ -365,14 +445,20 @@ function getModeCategories() {
 		},
 		supreme: {
 			titleFrame: null,
-			fallbackTitle: '至尊场 · 乱斗挑战',
+			fallbackTitle: '至尊场',
 			artFile: 'modeb/versus.png',
+			artW: 950,
+			artH: 555,
+			artX: 590,
+			artY: 256,
+			artScale: 0.67,
+			showShilian: false,
 			options: [
 				{
 					id: 'brawl',
 					frame: null,
 					label: '乱斗模式',
-					desc: '多种趣味变体规则合集，轻松体验特殊战局。',
+					desc: '多种趣味变体规则合集，轻松体验特殊战局',
 					mode: 'brawl',
 					submode: null,
 				},
@@ -380,7 +466,7 @@ function getModeCategories() {
 					id: 'boss',
 					frame: null,
 					label: '挑战模式',
-					desc: '组队挑战强力 Boss，类似太虚幻境的闯关体验。',
+					desc: '组队挑战强力 Boss，太虚幻境式闯关体验',
 					mode: 'boss',
 					submode: null,
 				},
@@ -388,7 +474,7 @@ function getModeCategories() {
 					id: 'tafang',
 					frame: null,
 					label: '塔防演练',
-					desc: '防守波次进攻，考验资源分配与阵容搭配。',
+					desc: '防守波次进攻，考验资源分配与阵容搭配',
 					mode: 'tafang',
 					submode: null,
 				},
@@ -588,7 +674,155 @@ const LOBBY_CSS = `
 	to { opacity: 1; transform: translate(-50%, 0); }
 }
 
-/* 二级模式选择遮罩 */
+/* 舞台内原生手杀二级视图（modehome / paiweihome） */
+.sl-home-layer {
+	position: absolute;
+	inset: 0;
+	transition: opacity 0.16s ease;
+}
+.sl-home-layer.is-hidden {
+	opacity: 0;
+	pointer-events: none;
+}
+.sl-subview {
+	position: absolute;
+	inset: 0;
+	width: ${STAGE_W}px;
+	height: ${STAGE_H}px;
+	z-index: 12;
+	animation: sl-subview-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sl-subview-in {
+	from { opacity: 0; transform: scale(0.985); }
+	to { opacity: 1; transform: scale(1); }
+}
+.sl-shousha-title {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	font-family: "shousha", "STXingkai", "KaiTi", "STKaiti", "Microsoft YaHei", serif;
+	font-weight: 900;
+	color: #f6d37b;
+	letter-spacing: 3px;
+	text-shadow: 0 2px 0 #3a1d06, 0 -1px 0 #241103, 1px 0 0 #241103, -1px 0 0 #241103, 0 4px 10px rgba(0, 0, 0, 0.85);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.sl-mode-desc {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	width: 520px;
+	text-align: center;
+	font-family: "shousha", "KaiTi", "STKaiti", "Microsoft YaHei", serif;
+	font-size: 16px;
+	font-weight: 600;
+	letter-spacing: 3px;
+	color: #dfb99e;
+	text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 8px rgba(0, 0, 0, 0.9);
+	pointer-events: none;
+	white-space: nowrap;
+}
+.sl-kaizhan-btn {
+	position: absolute;
+	left: 820px;
+	top: 260px;
+	width: 174px;
+	height: 174px;
+	transform: translate(-50%, -50%);
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	z-index: 6;
+	transition: transform 0.14s ease, filter 0.14s ease;
+	animation: sl-kz-pulse 2.6s ease-in-out infinite;
+}
+.sl-kaizhan-btn img {
+	width: 100%;
+	height: 100%;
+	display: block;
+	pointer-events: none;
+}
+.sl-kaizhan-btn:hover {
+	filter: brightness(1.16) drop-shadow(0 0 18px rgba(255, 206, 92, 0.65));
+	transform: translate(-50%, -50%) scale(1.06);
+	animation-play-state: paused;
+}
+.sl-kaizhan-btn:active {
+	filter: brightness(0.95);
+	transform: translate(-50%, -50%) scale(0.95);
+}
+@keyframes sl-kz-pulse {
+	0%, 100% { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65)); }
+	50% { filter: drop-shadow(0 0 16px rgba(255, 196, 82, 0.45)); }
+}
+.sl-pw-btn {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	transition: transform 0.14s ease, filter 0.14s ease;
+}
+.sl-pw-btn:hover {
+	filter: brightness(1.14) drop-shadow(0 0 14px rgba(255, 214, 112, 0.5));
+	transform: translate(-50%, -50%) scale(1.04);
+}
+.sl-pw-btn:active {
+	filter: brightness(0.94);
+	transform: translate(-50%, -50%) scale(0.96);
+}
+.sl-morale-wrap {
+	position: absolute;
+	left: 340px;
+	top: 432px;
+	width: 224px;
+	height: 28px;
+	transform: translate(-50%, -50%);
+	z-index: 6;
+	pointer-events: none;
+}
+.sl-morale-bg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.sl-morale-fill-clip {
+	position: absolute;
+	left: 8px;
+	top: 5px;
+	height: 18px;
+	overflow: hidden;
+	border-radius: 3px;
+}
+.sl-morale-fill {
+	display: block;
+	width: 208px;
+	height: 18px;
+}
+.sl-morale-text {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-family: "shousha", "Microsoft YaHei", sans-serif;
+	font-size: 13px;
+	font-weight: 700;
+	color: #ece6d8;
+	text-shadow: 0 1px 2px #000, 0 0 4px #000;
+	letter-spacing: 1px;
+}
+.sl-morale-shield {
+	position: absolute;
+	right: -12px;
+	top: 50%;
+	width: 20px;
+	height: auto;
+	transform: translateY(-50%);
+}
 .sl-overlay {
 	position: fixed;
 	inset: 0;
@@ -603,191 +837,6 @@ const LOBBY_CSS = `
 @keyframes sl-overlay-in {
 	from { opacity: 0; }
 	to { opacity: 1; }
-}
-.sl-sec-panel {
-	position: relative;
-	width: min(820px, 92%);
-	height: min(410px, 84%);
-	display: flex;
-	border-radius: 14px;
-	overflow: hidden;
-	border: 2px solid rgba(226, 184, 96, 0.72);
-	background: linear-gradient(135deg, rgba(44, 30, 18, 0.97), rgba(24, 15, 10, 0.98));
-	box-shadow: 0 22px 60px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 232, 173, 0.25);
-}
-.sl-sec-bg-img {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: fill;
-	opacity: 0.24;
-	pointer-events: none;
-}
-.sl-sec-left {
-	position: relative;
-	z-index: 2;
-	width: 320px;
-	max-width: 44%;
-	padding: 26px 20px 22px 26px;
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	background: linear-gradient(90deg, rgba(20, 13, 8, 0.92), rgba(20, 13, 8, 0.56));
-}
-.sl-sec-title-img {
-	max-width: 196px;
-	max-height: 46px;
-	object-fit: contain;
-	object-position: left center;
-}
-.sl-sec-title-text {
-	font-size: 24px;
-	font-weight: 800;
-	color: #f9dfa0;
-	letter-spacing: 2px;
-	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
-}
-.sl-sec-options {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	margin-top: 6px;
-}
-.sl-sec-opt {
-	position: relative;
-	height: 52px;
-	border-radius: 8px;
-	border: 1px solid rgba(205, 165, 86, 0.42);
-	background: linear-gradient(180deg, rgba(66, 48, 30, 0.82), rgba(38, 27, 17, 0.88));
-	color: #e6d2a4;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	transition: transform 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
-	overflow: hidden;
-}
-.sl-sec-opt:hover {
-	filter: brightness(1.12);
-	border-color: rgba(245, 206, 120, 0.85);
-}
-.sl-sec-opt.is-selected {
-	border: 2px solid #ffe49c;
-	background: linear-gradient(180deg, rgba(168, 114, 34, 0.92), rgba(98, 62, 16, 0.94));
-	box-shadow: 0 0 16px rgba(245, 198, 86, 0.42);
-	color: #fff6df;
-	transform: scale(1.03);
-}
-.sl-sec-opt-bg {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	opacity: 0.72;
-	pointer-events: none;
-}
-.sl-sec-opt-fg {
-	position: relative;
-	z-index: 2;
-	max-height: 26px;
-	max-width: 78%;
-	object-fit: contain;
-	pointer-events: none;
-}
-.sl-sec-opt-label {
-	position: relative;
-	z-index: 2;
-	font-size: 16px;
-	font-weight: 700;
-	letter-spacing: 1px;
-	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-}
-.sl-sec-desc {
-	margin-top: auto;
-	font-size: 12px;
-	line-height: 1.55;
-	color: rgba(244, 228, 192, 0.82);
-	background: rgba(12, 8, 4, 0.52);
-	border: 1px solid rgba(212, 174, 96, 0.25);
-	border-radius: 8px;
-	padding: 8px 10px;
-}
-.sl-sec-right {
-	position: relative;
-	z-index: 1;
-	flex: 1;
-	overflow: hidden;
-}
-.sl-sec-art {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: center 20%;
-	opacity: 0.94;
-}
-.sl-sec-art-mask {
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(90deg, rgba(20, 13, 8, 0.72) 0%, transparent 28%, transparent 72%, rgba(18, 10, 6, 0.55) 100%),
-		linear-gradient(0deg, rgba(16, 10, 6, 0.78) 0%, transparent 36%);
-}
-.sl-sec-close {
-	position: absolute;
-	top: 8px;
-	right: 10px;
-	z-index: 5;
-	border: none;
-	background: transparent;
-	padding: 0;
-	cursor: pointer;
-	transition: transform 0.14s ease, filter 0.14s ease;
-}
-.sl-sec-close:hover {
-	filter: brightness(1.16);
-	transform: scale(1.06);
-}
-.sl-sec-close img {
-	width: 82px;
-	height: auto;
-	display: block;
-}
-.sl-sec-close-fallback {
-	padding: 6px 14px;
-	border-radius: 8px;
-	border: 1px solid rgba(235, 198, 120, 0.65);
-	background: rgba(46, 28, 16, 0.9);
-	color: #f7df9d;
-	font-size: 13px;
-	font-weight: 700;
-}
-.sl-start-btn {
-	position: absolute;
-	right: 30px;
-	bottom: 24px;
-	z-index: 4;
-	min-width: 186px;
-	padding: 13px 34px;
-	border-radius: 999px;
-	border: 2px solid #ffe7a6;
-	background: linear-gradient(180deg, #d79a2e 0%, #9c5f12 60%, #73400a 100%);
-	color: #fff8e4;
-	font-size: 20px;
-	font-weight: 900;
-	letter-spacing: 3px;
-	cursor: pointer;
-	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 22px rgba(242, 186, 76, 0.45), inset 0 2px 0 rgba(255, 245, 200, 0.55);
-	transition: transform 0.15s ease, filter 0.15s ease;
-}
-.sl-start-btn:hover {
-	filter: brightness(1.14);
-	transform: translateY(-2px) scale(1.03);
-}
-.sl-start-btn:active {
-	transform: translateY(1px) scale(0.97);
 }
 
 /* 大厅设置抽屉 */
@@ -895,6 +944,9 @@ class ShoushaLobbySplash {
 		this.onKeyDown = null;
 		this.onUnlockAudio = null;
 		this.activeOverlay = null;
+		this.homeLayer = null;
+		this.subViewLayer = null;
+		this.currentView = 'home';
 		this.atlases = null;
 		this.theme = getCurrentTheme();
 		this.exiting = false;
@@ -970,9 +1022,15 @@ class ShoushaLobbySplash {
 		}
 
 		this.onKeyDown = ev => {
-			if (ev.key === 'Escape' && this.activeOverlay) {
-				ev.preventDefault();
-				this.closeOverlay();
+			if (ev.key === 'Escape') {
+				if (this.activeOverlay) {
+					ev.preventDefault();
+					this.closeOverlay();
+				} else if (this.subViewLayer) {
+					ev.preventDefault();
+					this.playSfx('TinyButton.mp3');
+					this.closeSubView();
+				}
 			} else if (ev.altKey && (ev.key === 's' || ev.key === 'S')) {
 				ev.preventDefault();
 				this.openSettingsDrawer();
@@ -1014,6 +1072,12 @@ class ShoushaLobbySplash {
 		const { ui: uiAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas } = this.atlases;
 		const base = getLobbyBase();
 		this.stageEl.innerHTML = '';
+		this.subViewLayer = null;
+		this.currentView = 'home';
+
+		const homeLayer = document.createElement('div');
+		homeLayer.className = 'sl-home-layer';
+		this.homeLayer = homeLayer;
 
 		// ---- 顶部栏 ----
 		const top = document.createElement('div');
@@ -1321,7 +1385,8 @@ class ShoushaLobbySplash {
 		});
 		if (menu1) under.appendChild(menu1);
 
-		this.stageEl.append(center, left, right, top, under);
+		homeLayer.append(center, left, right, top, under);
+		this.stageEl.appendChild(homeLayer);
 	}
 
 	renderFallbackStage() {
@@ -1380,162 +1445,531 @@ class ShoushaLobbySplash {
 		this.showToast(`已切换大厅主题：${next}`);
 	}
 
-	openModeSelect(categoryKey) {
+	closeSubView() {
+		if (this.subViewLayer) {
+			this.subViewLayer.remove();
+			this.subViewLayer = null;
+		}
+		if (this.homeLayer) {
+			this.homeLayer.classList.remove('is-hidden');
+		}
+		this.currentView = 'home';
+	}
+
+	mountSubView(viewName, layerEl) {
 		this.closeOverlay();
+		if (this.subViewLayer) {
+			this.subViewLayer.remove();
+		}
+		this.subViewLayer = layerEl;
+		this.currentView = viewName;
+		if (this.homeLayer) {
+			this.homeLayer.classList.add('is-hidden');
+		}
+		this.stageEl?.appendChild(layerEl);
+	}
+
+	openModeSelect(categoryKey) {
+		if (categoryKey === 'rank') {
+			this.openPaiweiHome();
+			return;
+		}
+		this.openModeHome(categoryKey);
+	}
+
+	async openModeHome(categoryKey) {
 		const cat = getModeCategories()[categoryKey];
-		if (!cat) return;
+		if (!cat || !this.stageEl || !this.atlases) return;
 
 		const base = getLobbyBase();
-		const modeAtlas = this.atlases?.mode;
-		const uiAtlas = this.atlases?.ui;
-
+		const modeAtlas = this.atlases.mode;
+		const uiAtlas = this.atlases.ui;
 		let selected = cat.options[0];
 
-		const overlay = document.createElement('div');
-		overlay.className = 'sl-overlay';
-		overlay.addEventListener('click', ev => {
-			if (ev.target === overlay) {
-				this.playSfx('TinyButton.mp3');
-				this.closeOverlay();
-			}
-		});
+		const layer = document.createElement('div');
+		layer.className = 'sl-subview';
 
-		const panel = document.createElement('div');
-		panel.className = 'sl-sec-panel';
-
-		const secBgData = extractFrame(modeAtlas, 'modesecbg');
-		if (secBgData) {
-			const bgImg = document.createElement('img');
-			bgImg.className = 'sl-sec-bg-img';
-			bgImg.src = secBgData.url;
-			bgImg.alt = '';
-			panel.appendChild(bgImg);
+		// 1. modesecbg 原版手杀雕花暗底框 (1400×700 * 0.63 = 882×441)
+		const secBg = createSpriteEl(modeAtlas, 'modesecbg', { x: 550, y: 250, scale: 0.63 });
+		if (secBg) {
+			secBg.style.zIndex = '1';
+			layer.appendChild(secBg);
 		}
 
-		// 左侧子模式选项
-		const left = document.createElement('div');
-		left.className = 'sl-sec-left';
+		// 2. mode1bbg 原版羽化场景大图
+		const art = document.createElement('img');
+		art.src = `${base}${cat.artFile}`;
+		art.alt = '';
+		art.draggable = false;
+		const aw = cat.artW * cat.artScale;
+		const ah = cat.artH * cat.artScale;
+		art.style.cssText = `position:absolute;left:${cat.artX}px;top:${cat.artY}px;width:${aw}px;height:${ah}px;transform:translate(-50%,-50%);pointer-events:none;z-index:2;`;
+		layer.appendChild(art);
 
-		const titleFrame = cat.titleFrame ? extractFrame(modeAtlas, cat.titleFrame) : null;
-		if (titleFrame) {
-			const tImg = document.createElement('img');
-			tImg.className = 'sl-sec-title-img';
-			tImg.src = titleFrame.url;
-			tImg.alt = cat.fallbackTitle;
-			left.appendChild(tImg);
+		// 3. modettb 顶部水墨横幅
+		const inkBar = createSpriteEl(modeAtlas, 'modettb', { x: 422, y: 102, scale: 0.69 });
+		if (inkBar) {
+			inkBar.style.zIndex = '3';
+			layer.appendChild(inkBar);
+		}
+
+		// 4. 大标题（经典场 / 欢乐斗地主 / 自由场 / 至尊场）
+		const titleEl = cat.titleFrame
+			? createSpriteEl(modeAtlas, cat.titleFrame, { x: 221, y: 102, scale: cat.titleScale ?? 0.69 }, { alt: cat.fallbackTitle })
+			: null;
+		if (titleEl) {
+			titleEl.style.zIndex = '4';
+			layer.appendChild(titleEl);
 		} else {
 			const tDiv = document.createElement('div');
-			tDiv.className = 'sl-sec-title-text';
+			tDiv.className = 'sl-shousha-title';
 			tDiv.textContent = cat.fallbackTitle;
-			left.appendChild(tDiv);
+			tDiv.style.cssText = 'left:221px;top:102px;font-size:32px;z-index:4;';
+			layer.appendChild(tDiv);
 		}
 
-		const optWrap = document.createElement('div');
-		optWrap.className = 'sl-sec-options';
-		const descEl = document.createElement('div');
-		descEl.className = 'sl-sec-desc';
-		descEl.textContent = selected.desc;
+		// 5. secmodeinfo 当前激活的子模式标题（位于水墨横幅上）
+		const subTitleHost = document.createElement('div');
+		subTitleHost.style.cssText = 'position:absolute;left:395px;top:102px;transform:translate(-50%,-50%);z-index:4;pointer-events:none;display:flex;align-items:center;justify-content:center;';
+		layer.appendChild(subTitleHost);
 
+		const renderSubTitle = opt => {
+			subTitleHost.innerHTML = '';
+			const fd = opt.frame ? extractFrame(modeAtlas, opt.frame) : null;
+			if (fd) {
+				const img = document.createElement('img');
+				img.src = fd.url;
+				img.alt = opt.label;
+				img.draggable = false;
+				img.style.cssText = `width:${fd.w * 0.92}px;height:${fd.h * 0.92}px;display:block;`;
+				subTitleHost.appendChild(img);
+			} else {
+				const span = document.createElement('span');
+				span.textContent = opt.label;
+				span.style.cssText = 'font-family:"shousha","KaiTi",serif;font-size:22px;font-weight:800;color:#f5d88e;text-shadow:0 1px 3px #000;letter-spacing:2px;white-space:nowrap;';
+				subTitleHost.appendChild(span);
+			}
+		};
+
+		// 6. whelp 规则问号图标
+		const whelp = createSpriteEl(modeAtlas, 'whelp', { x: 488, y: 103, scale: 0.65 }, {
+			clickable: true,
+			title: '查看当前玩法说明',
+			onClick: () => {
+				this.playSfx('TinyButton.mp3');
+				this.showToast(`${selected.label}：${selected.desc}`);
+			},
+		});
+		if (whelp) {
+			whelp.style.zIndex = '5';
+			layer.appendChild(whelp);
+		}
+
+		// 7. 底部原版文字描述条（无通用框线）
+		const descEl = document.createElement('div');
+		descEl.className = 'sl-mode-desc';
+		descEl.style.cssText = 'left:590px;top:416px;z-index:4;';
+		descEl.textContent = selected.desc;
+		layer.appendChild(descEl);
+
+		// 8. 左侧 3 个子模式页签（原版 modesecon / modesecoff）
+		const tabYs = [158, 218, 278];
+		const labelYs = [159, 219, 280];
 		const onFrame = extractFrame(modeAtlas, 'modesecon');
 		const offFrame = extractFrame(modeAtlas, 'modesecoff');
-		const optRefs = [];
+		const tabRefs = [];
 
-		const syncSelection = () => {
-			for (const ref of optRefs) {
+		const syncTabs = () => {
+			for (const ref of tabRefs) {
 				const active = ref.opt.id === selected.id;
-				ref.btn.classList.toggle('is-selected', active);
 				if (ref.bgEl && onFrame && offFrame) {
-					ref.bgEl.src = active ? onFrame.url : offFrame.url;
+					const f = active ? onFrame : offFrame;
+					ref.bgEl.src = f.url;
+					ref.bgEl.style.width = `${f.w * 0.7}px`;
+					ref.bgEl.style.height = `${f.h * 0.7}px`;
+				}
+				if (ref.fgEl) {
+					ref.fgEl.style.filter = active ? 'brightness(1.12)' : 'brightness(0.82)';
 				}
 			}
+			renderSubTitle(selected);
 			descEl.textContent = selected.desc;
 		};
 
-		for (const opt of cat.options) {
-			const btn = document.createElement('button');
-			btn.className = 'sl-sec-opt';
-			btn.type = 'button';
+		cat.options.slice(0, 3).forEach((opt, idx) => {
+			const ty = tabYs[idx];
+			const ly = labelYs[idx];
 
-			let bgEl = null;
-			if (onFrame && offFrame) {
-				bgEl = document.createElement('img');
-				bgEl.className = 'sl-sec-opt-bg';
-				bgEl.alt = '';
-				bgEl.src = opt.id === selected.id ? onFrame.url : offFrame.url;
-				btn.appendChild(bgEl);
+			const bgEl = onFrame && offFrame ? createSpriteEl(modeAtlas, opt.id === selected.id ? 'modesecon' : 'modesecoff', { x: 225, y: ty, scale: 0.7 }, {
+				clickable: true,
+				title: opt.label,
+				onClick: () => {
+					this.playSfx('TinyButton.mp3');
+					selected = opt;
+					syncTabs();
+				},
+			}) : null;
+			if (bgEl) {
+				bgEl.style.zIndex = '5';
+				layer.appendChild(bgEl);
 			}
 
-			const fgData = opt.frame ? extractFrame(modeAtlas, opt.frame) : null;
-			if (fgData) {
-				const fg = document.createElement('img');
-				fg.className = 'sl-sec-opt-fg';
-				fg.src = fgData.url;
-				fg.alt = opt.label;
-				btn.appendChild(fg);
+			let fgEl = null;
+			if (opt.frame) {
+				fgEl = createSpriteEl(modeAtlas, opt.frame, { x: 225, y: ly, scale: 0.78 }, { alt: opt.label });
+			}
+			if (fgEl) {
+				fgEl.style.zIndex = '6';
+				layer.appendChild(fgEl);
 			} else {
-				const lbl = document.createElement('span');
-				lbl.className = 'sl-sec-opt-label';
+				const lbl = document.createElement('div');
+				lbl.className = 'sl-shousha-title';
 				lbl.textContent = opt.label;
-				btn.appendChild(lbl);
+				lbl.style.cssText = `left:225px;top:${ly}px;font-size:20px;letter-spacing:2px;z-index:6;`;
+				fgEl = lbl;
+				layer.appendChild(lbl);
 			}
-
-			btn.addEventListener('click', () => {
-				this.playSfx('TinyButton.mp3');
-				selected = opt;
-				syncSelection();
-			});
-
-			optRefs.push({ opt, btn, bgEl });
-			optWrap.appendChild(btn);
-		}
-		syncSelection();
-		left.append(optWrap, descEl);
-
-		// 右侧原画展示
-		const right = document.createElement('div');
-		right.className = 'sl-sec-right';
-		const art = document.createElement('img');
-		art.className = 'sl-sec-art';
-		art.src = `${base}${cat.artFile}`;
-		art.alt = '';
-		const artMask = document.createElement('div');
-		artMask.className = 'sl-sec-art-mask';
-		right.append(art, artMask);
-
-		// 右上关闭按钮
-		const closeBtn = document.createElement('button');
-		closeBtn.className = 'sl-sec-close';
-		closeBtn.type = 'button';
-		closeBtn.title = '返回大厅 (Esc)';
-		const closeData = extractFrame(uiAtlas, 'rzclose');
-		if (closeData) {
-			const cImg = document.createElement('img');
-			cImg.src = closeData.url;
-			cImg.alt = '返回';
-			closeBtn.appendChild(cImg);
-		} else {
-			closeBtn.classList.add('sl-sec-close-fallback');
-			closeBtn.textContent = '返回';
-		}
-		closeBtn.addEventListener('click', () => {
-			this.playSfx('TinyButton.mp3');
-			this.closeOverlay();
+			tabRefs.push({ opt, bgEl, fgEl });
 		});
+		syncTabs();
 
-		// 金色开始游戏按钮
-		const startBtn = document.createElement('button');
-		startBtn.className = 'sl-start-btn';
-		startBtn.type = 'button';
-		startBtn.textContent = '开始游戏';
-		startBtn.addEventListener('click', () => {
+		// 9. herosec 将池按钮（打开全屏武将图鉴 & 皮肤典藏）
+		const herosec = createSpriteEl(modeAtlas, 'herosec', { x: 225, y: 342, scale: 0.88 }, {
+			clickable: true,
+			title: '将池 · 武将图鉴与皮肤典藏',
+			onClick: () => {
+				this.playSfx('MidButton.mp3');
+				openShoushaGallery({ mode: 'characters' });
+			},
+		});
+		if (herosec) {
+			herosec.style.zIndex = '5';
+			layer.appendChild(herosec);
+		}
+
+		// 10. 经典场专属「武将试炼」入口（原版 shilian.png）
+		if (cat.showShilian) {
+			const shilian = document.createElement('img');
+			shilian.src = `${base}modeb/shilian.png`;
+			shilian.alt = '武将试炼';
+			shilian.draggable = false;
+			shilian.title = '武将试炼（挑战模式）';
+			shilian.className = 'sl-clickable';
+			shilian.style.cssText = 'position:absolute;left:225px;top:406px;width:166px;height:auto;transform:translate(-50%,-50%);z-index:5;';
+			shilian.addEventListener('click', ev => {
+				ev.stopPropagation();
+				this.playSfx('Enter.mp3');
+				this.enterMode('boss', null, null);
+			});
+			layer.appendChild(shilian);
+		}
+
+		// 11. 原版「开战」圆形青铜金章按钮
+		const kzBtn = document.createElement('button');
+		kzBtn.type = 'button';
+		kzBtn.className = 'sl-kaizhan-btn';
+		kzBtn.title = '开战';
+		kzBtn.addEventListener('click', ev => {
+			ev.stopPropagation();
 			this.playSfx('QuickStart.mp3');
+			window.__shoushaRankedMode = false;
 			this.enterMode(selected.mode, selected.submode, selected.playerNumber || null);
 		});
+		layer.appendChild(kzBtn);
 
-		panel.append(left, right, closeBtn, startBtn);
-		overlay.appendChild(panel);
-		this.shadow.appendChild(overlay);
-		this.activeOverlay = overlay;
+		// 12. rzclose 右上角返回大厅按钮
+		const closeBtn = createSpriteEl(uiAtlas, 'rzclose', { x: 1055.5, y: 41, scale: 0.57 }, {
+			clickable: true,
+			alt: '返回',
+			title: '返回主大厅 (Esc)',
+			onClick: () => {
+				this.playSfx('TinyButton.mp3');
+				this.closeSubView();
+			},
+		});
+		if (closeBtn) {
+			closeBtn.style.zIndex = '7';
+			layer.appendChild(closeBtn);
+		}
+
+		this.mountSubView('modehome', layer);
+
+		// 异步合成缓存版「开战」青铜金章
+		try {
+			const kzUrl = await getKaizhanButtonUrl(`${base}sprites/kaizhan.png`);
+			if (kzUrl && kzBtn.isConnected) {
+				const kzImg = document.createElement('img');
+				kzImg.src = kzUrl;
+				kzImg.alt = '开战';
+				kzImg.draggable = false;
+				kzBtn.appendChild(kzImg);
+			}
+		} catch {
+			if (kzBtn.isConnected && !kzBtn.hasChildNodes()) {
+				kzBtn.textContent = '开战';
+				kzBtn.style.cssText += 'color:#f7d57b;font-size:32px;font-weight:900;font-family:"shousha","KaiTi",serif;';
+			}
+		}
+	}
+
+	async openPaiweiHome() {
+		if (!this.stageEl || !this.atlases) return;
+		const base = getLobbyBase();
+		const spBase = `${base}sprites/`;
+
+		let jjAtlas = this.atlases.jj;
+		if (!jjAtlas) {
+			try {
+				jjAtlas = await loadAtlas('jj', `${spBase}jj.png`, `${spBase}jj.json`);
+				this.atlases.jj = jjAtlas;
+			} catch (err) {
+				console.error('[SHOUSHA-LOBBY] 加载排位赛图集失败:', err);
+				this.showToast('排位赛资源加载失败，请检查扩展完整性');
+				return;
+			}
+		}
+
+		const modeAtlas = this.atlases.mode;
+		const state = getPaiweiState();
+		const rank = getPaiweiRankInfo(state.xxingnum);
+		const seasonId = `s${(new Date().getMonth() % 12) + 1}`;
+
+		const layer = document.createElement('div');
+		layer.className = 'sl-subview';
+
+		// ---- 顶部标题与赛季徽章 ----
+		const titleBg = createSpriteEl(jjAtlas, 'publicui_title_bg', { x: 140, y: 30, scale: 0.8 });
+		if (titleBg) {
+			titleBg.style.zIndex = '4';
+			layer.appendChild(titleBg);
+		}
+		const jjTitle = createSpriteEl(jjAtlas, 'jj_tittle', { x: 96, y: 24, scale: 0.7 }, { alt: '排位赛' });
+		if (jjTitle) {
+			jjTitle.style.zIndex = '5';
+			layer.appendChild(jjTitle);
+		}
+		const seasonBadge = createSpriteEl(jjAtlas, seasonId, { x: 184, y: 24, scale: 0.7 }, { alt: seasonId.toUpperCase() });
+		if (seasonBadge) {
+			seasonBadge.style.zIndex = '5';
+			layer.appendChild(seasonBadge);
+		}
+
+		// ---- 右上角原版返回按钮 ----
+		const backBtn = createSpriteEl(jjAtlas, 'back', { x: 1044, y: 46, scale: 0.65 }, {
+			clickable: true,
+			alt: '返回',
+			title: '返回主大厅 (Esc)',
+			onClick: () => {
+				this.playSfx('TinyButton.mp3');
+				this.closeSubView();
+			},
+		});
+		if (backBtn) {
+			backBtn.style.zIndex = '7';
+			layer.appendChild(backBtn);
+		}
+
+		// ---- 左侧天梯段位徽章展示 ----
+		const leftCx = 340;
+		const bg1 = createSpriteEl(jjAtlas, 'ttrankbg1', { x: leftCx, y: 267, scale: 0.8 });
+		if (bg1) {
+			bg1.style.zIndex = '2';
+			layer.appendChild(bg1);
+		}
+		const bg3 = createSpriteEl(jjAtlas, 'ttrankbg3', { x: leftCx, y: 387, scale: 0.8 });
+		if (bg3) {
+			bg3.style.zIndex = '3';
+			layer.appendChild(bg3);
+		}
+		const bg2 = createSpriteEl(jjAtlas, 'ttrankbg2', { x: leftCx, y: 249, scale: 0.8 });
+		if (bg2) {
+			bg2.style.zIndex = '4';
+			layer.appendChild(bg2);
+		}
+
+		const gradeFrame = rank.level >= 6 ? 'jj_grade_chuanshuo' : `jj_grade_${rank.key}`;
+		const gradeEl = createSpriteEl(jjAtlas, gradeFrame, { x: leftCx, y: 207, scale: 0.92 }, {
+			clickable: true,
+			alt: rank.name,
+			title: `${rank.name}（总星 ${state.xxingnum} · 士气 ${state.count}/${state.top}）`,
+			onClick: () => {
+				this.playSfx('TinyButton.mp3');
+				this.showToast(`当前段位：${rank.name} · 士气 ${state.count}/${state.top}`);
+			},
+		});
+		if (gradeEl) {
+			gradeEl.style.zIndex = '5';
+			layer.appendChild(gradeEl);
+		}
+
+		// 星级行
+		if (rank.starLim <= 5) {
+			const spacing = 42;
+			const startX = leftCx - ((rank.starLim - 1) * spacing) / 2;
+			for (let i = 0; i < rank.starLim; i++) {
+				const st = createSpriteEl(jjAtlas, i < rank.star ? 'jj_star_on' : 'jj_star_off', {
+					x: startX + i * spacing,
+					y: 325,
+					scale: 0.62,
+				});
+				if (st) {
+					st.style.zIndex = '6';
+					layer.appendChild(st);
+				}
+			}
+		} else {
+			const st = createSpriteEl(jjAtlas, 'jj_star_on', { x: leftCx - 30, y: 325, scale: 0.64 });
+			if (st) {
+				st.style.zIndex = '6';
+				layer.appendChild(st);
+			}
+			const cnt = document.createElement('div');
+			cnt.className = 'sl-shousha-title';
+			cnt.textContent = `× ${rank.star}`;
+			cnt.style.cssText = `left:${leftCx + 28}px;top:325px;font-size:28px;z-index:6;`;
+			layer.appendChild(cnt);
+		}
+
+		// 段位名称铭牌文字
+		const rankNameEl = document.createElement('div');
+		rankNameEl.className = 'sl-shousha-title';
+		rankNameEl.textContent = rank.name;
+		rankNameEl.style.cssText = `left:${leftCx}px;top:373px;font-size:26px;letter-spacing:2px;z-index:6;`;
+		layer.appendChild(rankNameEl);
+
+		// 士气进度条与护星盾
+		const moraleWrap = document.createElement('div');
+		moraleWrap.className = 'sl-morale-wrap';
+		const pbBg = extractFrame(jjAtlas, 'load_progressbar');
+		if (pbBg) {
+			const bgImg = document.createElement('img');
+			bgImg.className = 'sl-morale-bg';
+			bgImg.src = pbBg.url;
+			bgImg.alt = '';
+			moraleWrap.appendChild(bgImg);
+		}
+		const ratio = Math.max(0, Math.min(1, state.count / state.top));
+		const moraleFrame = extractFrame(jjAtlas, 'jj_morale');
+		if (moraleFrame) {
+			const clip = document.createElement('div');
+			clip.className = 'sl-morale-fill-clip';
+			clip.style.width = `${Math.round(ratio * 208)}px`;
+			const fill = document.createElement('img');
+			fill.className = 'sl-morale-fill';
+			fill.src = moraleFrame.url;
+			fill.alt = '';
+			clip.appendChild(fill);
+			moraleWrap.appendChild(clip);
+		}
+		const moraleText = document.createElement('div');
+		moraleText.className = 'sl-morale-text';
+		moraleText.textContent = `士气 ${state.count}/${state.top}`;
+		moraleWrap.appendChild(moraleText);
+
+		if (state.count >= state.top || state.top !== 100) {
+			const shieldFrame = extractFrame(jjAtlas, 'jj_protect_mark');
+			if (shieldFrame) {
+				const sh = document.createElement('img');
+				sh.className = 'sl-morale-shield';
+				sh.src = shieldFrame.url;
+				sh.alt = '护星';
+				moraleWrap.appendChild(sh);
+			}
+		}
+		layer.appendChild(moraleWrap);
+
+		// ---- 右侧排位模式入口面板 ----
+		const rightCx = 762;
+		const tiantibg = createSpriteEl(jjAtlas, 'tiantibg', { x: rightCx, y: 270, scale: 1.02 });
+		if (tiantibg) {
+			tiantibg.style.zIndex = '2';
+			layer.appendChild(tiantibg);
+		}
+		const dianfeng = createSpriteEl(jjAtlas, 'jj_dianfeng', { x: rightCx, y: 98, scale: 1.05 }, { alt: '巅峰赛' });
+		if (dianfeng) {
+			dianfeng.style.zIndex = '4';
+			layer.appendChild(dianfeng);
+		}
+
+		// 单人匹配（1V1 单挑）
+		const soloFrame = extractFrame(jjAtlas, 'solobtn');
+		if (soloFrame) {
+			const soloBtn = document.createElement('button');
+			soloBtn.type = 'button';
+			soloBtn.className = 'sl-pw-btn';
+			soloBtn.title = '单人匹配 · 1V1 单挑排位';
+			soloBtn.style.cssText = `left:${rightCx}px;top:196px;width:${soloFrame.w * 0.68}px;height:${soloFrame.h * 0.68}px;z-index:5;`;
+			const sImg = document.createElement('img');
+			sImg.src = soloFrame.url;
+			sImg.alt = '单人匹配';
+			sImg.draggable = false;
+			sImg.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;';
+			soloBtn.appendChild(sImg);
+			soloBtn.addEventListener('click', ev => {
+				ev.stopPropagation();
+				this.playSfx('QuickStart.mp3');
+				window.__shoushaRankedMode = true;
+				this.enterMode('single', 'normal', null);
+			});
+			layer.appendChild(soloBtn);
+		}
+
+		// 组队匹配（2V2 排位）
+		const twoFrame = extractFrame(jjAtlas, 'versustwobtn');
+		if (twoFrame) {
+			const twoBtn = document.createElement('button');
+			twoBtn.type = 'button';
+			twoBtn.className = 'sl-pw-btn';
+			twoBtn.title = '组队匹配 · 2V2 排位（支持自由选将）';
+			twoBtn.style.cssText = `left:${rightCx}px;top:312px;width:${twoFrame.w * 0.68}px;height:${twoFrame.h * 0.68}px;z-index:5;`;
+			const tImg = document.createElement('img');
+			tImg.src = twoFrame.url;
+			tImg.alt = '组队匹配';
+			tImg.draggable = false;
+			tImg.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;';
+			twoBtn.appendChild(tImg);
+			twoBtn.addEventListener('click', ev => {
+				ev.stopPropagation();
+				this.playSfx('QuickStart.mp3');
+				window.__shoushaRankedMode = true;
+				this.enterMode('versus', 'two', null);
+			});
+			layer.appendChild(twoBtn);
+		}
+
+		// 3V3 排位入口（原版 ttrankbg4 铭牌 + thvth 文字）
+		const bg4Frame = extractFrame(jjAtlas, 'ttrankbg4');
+		if (bg4Frame) {
+			const threeBtn = document.createElement('button');
+			threeBtn.type = 'button';
+			threeBtn.className = 'sl-pw-btn';
+			threeBtn.title = '3V3 对决';
+			threeBtn.style.cssText = `left:${rightCx}px;top:416px;width:${bg4Frame.w * 0.52}px;height:${bg4Frame.h * 0.52}px;z-index:5;`;
+			const bImg = document.createElement('img');
+			bImg.src = bg4Frame.url;
+			bImg.alt = '3V3';
+			bImg.draggable = false;
+			bImg.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none;';
+			threeBtn.appendChild(bImg);
+			const tvtFrame = extractFrame(modeAtlas, 'thvth');
+			if (tvtFrame) {
+				const lImg = document.createElement('img');
+				lImg.src = tvtFrame.url;
+				lImg.alt = '3V3';
+				lImg.draggable = false;
+				lImg.style.cssText = `position:absolute;left:50%;top:50%;width:${tvtFrame.w * 1.15}px;height:${tvtFrame.h * 1.15}px;transform:translate(-50%,-50%);pointer-events:none;`;
+				threeBtn.appendChild(lImg);
+			}
+			threeBtn.addEventListener('click', ev => {
+				ev.stopPropagation();
+				this.playSfx('QuickStart.mp3');
+				window.__shoushaRankedMode = true;
+				this.enterMode('versus', 'three', null);
+			});
+			layer.appendChild(threeBtn);
+		}
+
+		this.mountSubView('paiweihome', layer);
 	}
 
 	openSettingsDrawer() {

@@ -2,7 +2,7 @@
 import { lib, get, ui } from 'noname';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.8.0';
+const EXT_VERSION = '1.9.0';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;
