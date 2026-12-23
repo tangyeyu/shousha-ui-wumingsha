@@ -1,6 +1,6 @@
 // shoushaGallery.js — 手杀原版UI「武将图鉴 & 皮肤典藏」全屏模块
 // 支持在大厅启动页与对局中查看全部 26 官方包 + 扩展包武将、内置于 assets/skins/ 的 728 张皮肤、技能详情与一键换肤
-import { lib, game } from 'noname';
+import { lib, game, get } from 'noname';
 
 const EXT_NAME = '手杀原版UI';
 const HOST_ID = 'shousha-gallery-host';
@@ -87,6 +87,368 @@ const SEX_LABELS = {
 let skinsIndexPromise = null;
 let keydownBound = null;
 let galleryInstance = null;
+let activeVoiceAudio = null;
+let activeVoiceBtn = null;
+
+function stopVoicePreview() {
+	if (activeVoiceAudio) {
+		try {
+			activeVoiceAudio.pause();
+			activeVoiceAudio.src = '';
+		} catch {
+			// 忽略停止异常
+		}
+		activeVoiceAudio = null;
+	}
+	if (activeVoiceBtn) {
+		activeVoiceBtn.classList.remove('is-playing');
+		activeVoiceBtn = null;
+	}
+}
+
+function getPreviewVolume() {
+	const raw = Number(lib.config?.volumn_audio);
+	if (!Number.isFinite(raw) || raw <= 0) return 0.7;
+	return Math.max(0.35, Math.min(1, raw / 8));
+}
+
+function playVoicePreview(voice, btnEl, shadow) {
+	if (!voice || !voice.url) {
+		showToast(shadow, '该语音文件暂缺或该技能无配音');
+		return;
+	}
+	const isSameBtnPlaying = activeVoiceBtn === btnEl && activeVoiceAudio && !activeVoiceAudio.paused;
+	stopVoicePreview();
+	if (isSameBtnPlaying) return;
+
+	const tryPlayUrl = (url, allowOggFallback) => {
+		const audio = new Audio(url);
+		audio.volume = getPreviewVolume();
+		activeVoiceAudio = audio;
+		if (btnEl) {
+			activeVoiceBtn = btnEl;
+			btnEl.classList.add('is-playing');
+		}
+		const resetIfCurrent = () => {
+			if (activeVoiceAudio === audio) {
+				activeVoiceAudio = null;
+				if (activeVoiceBtn) {
+					activeVoiceBtn.classList.remove('is-playing');
+					activeVoiceBtn = null;
+				}
+			}
+		};
+		audio.addEventListener('ended', resetIfCurrent, { once: true });
+		audio.addEventListener('error', () => {
+			if (activeVoiceAudio !== audio) return;
+			if (allowOggFallback && /\.mp3(\?|$)/i.test(url)) {
+				const oggUrl = url.replace(/\.mp3(\?|$)/i, '.ogg$1');
+				tryPlayUrl(oggUrl, false);
+				return;
+			}
+			resetIfCurrent();
+			showToast(shadow, '该语音文件暂缺或该技能无配音');
+		}, { once: true });
+		audio.play().catch(() => {
+			if (activeVoiceAudio !== audio) return;
+			if (allowOggFallback && /\.mp3(\?|$)/i.test(url)) {
+				const oggUrl = url.replace(/\.mp3(\?|$)/i, '.ogg$1');
+				tryPlayUrl(oggUrl, false);
+				return;
+			}
+			resetIfCurrent();
+			showToast(shadow, '该语音文件暂缺或该技能无配音');
+		});
+	};
+
+	tryPlayUrl(voice.url, true);
+}
+
+function ensureAudioExt(pathStr, ext = 'mp3') {
+	if (/\.(mp3|ogg|wav|m4a)(\?|$)/i.test(pathStr)) return pathStr;
+	return `${pathStr}.${ext}`;
+}
+
+function toAudioUrl(rawFile, defaultDir, assetBase) {
+	if (!rawFile || typeof rawFile !== 'string') return '';
+	let s = rawFile.trim();
+	if (!s || s === 'false') return '';
+	if (/^(https?:|data:|blob:)/.test(s)) return s;
+	if (s.startsWith('ext:')) {
+		return `${assetBase}extension/${ensureAudioExt(s.slice(4))}`;
+	}
+	if (s.startsWith('../')) {
+		return `${assetBase}${ensureAudioExt(s.replace(/^(\.\.\/)+/, ''))}`;
+	}
+	if (s.startsWith('audio/')) {
+		return `${assetBase}${ensureAudioExt(s)}`;
+	}
+	if (s.startsWith('skill/') || s.startsWith('die/')) {
+		return `${assetBase}audio/${ensureAudioExt(s)}`;
+	}
+	return `${assetBase}audio/${defaultDir}/${ensureAudioExt(s)}`;
+}
+
+function extractAudioStem(rawPath) {
+	if (!rawPath || typeof rawPath !== 'string') return '';
+	const clean = rawPath.split('?')[0];
+	const base = clean.slice(clean.lastIndexOf('/') + 1);
+	return base.replace(/\.(mp3|ogg|wav|m4a)$/i, '');
+}
+
+function lookupSubtitle(stem, translateMap, isDie = false) {
+	if (!stem) return '';
+	const keys = isDie
+		? [`#${stem}:die`, `~${stem}:die`, `#die/${stem}`]
+		: [`#${stem}`, `#skill/${stem}`];
+	for (const k of keys) {
+		const val = translateMap?.[k] ?? lib.translate?.[k];
+		if (typeof val === 'string' && val.trim()) {
+			return stripHtml(val);
+		}
+	}
+	return '';
+}
+
+function dedupeVoices(voices) {
+	const seen = new Set();
+	const out = [];
+	for (const v of voices) {
+		if (!v || !v.url || seen.has(v.url)) continue;
+		seen.add(v.url);
+		out.push(v);
+	}
+	return out;
+}
+
+function parseManualAudioSpec(skillId, spec, skillMap, translateMap, assetBase, visited, isDie = false) {
+	const defaultDir = isDie ? 'die' : 'skill';
+	if (spec === false || spec === null || spec === undefined) return [];
+
+	if (typeof spec === 'number') {
+		const count = Math.max(0, Math.min(8, Math.floor(spec)));
+		const out = [];
+		for (let i = 1; i <= count; i++) {
+			const stem = isDie ? `${skillId}${i === 1 ? '' : i}` : `${skillId}${i}`;
+			out.push({
+				url: toAudioUrl(`${stem}.mp3`, defaultDir, assetBase),
+				text: lookupSubtitle(stem, translateMap, isDie),
+				label: `配音 ${i}`,
+			});
+		}
+		return out;
+	}
+
+	if (spec === true) {
+		const stem = skillId;
+		return [{
+			url: toAudioUrl(`${stem}.mp3`, defaultDir, assetBase),
+			text: lookupSubtitle(stem, translateMap, isDie),
+			label: isDie ? '阵亡台词' : '配音 1',
+		}];
+	}
+
+	if (Array.isArray(spec)) {
+		if (!isDie && spec.length === 2 && typeof spec[0] === 'string' && typeof spec[1] === 'number') {
+			const [refName, countRaw] = spec;
+			const count = Math.max(0, Math.min(8, Math.floor(countRaw)));
+			if (skillMap?.[refName] && !visited.has(refName)) {
+				return resolveSkillVoicesFromMap(refName, '', skillMap, translateMap, assetBase, visited).slice(0, count);
+			}
+			const out = [];
+			for (let i = 1; i <= count; i++) {
+				const stem = `${refName}${i}`;
+				out.push({
+					url: toAudioUrl(`${stem}.mp3`, 'skill', assetBase),
+					text: lookupSubtitle(stem, translateMap, false),
+					label: `配音 ${i}`,
+				});
+			}
+			return out;
+		}
+		const merged = [];
+		spec.forEach((item, idx) => {
+			const items = parseManualAudioSpec(skillId, item, skillMap, translateMap, assetBase, visited, isDie);
+			items.forEach(v => merged.push({ ...v, label: v.label || `配音 ${idx + 1}` }));
+		});
+		return merged;
+	}
+
+	if (typeof spec !== 'string') return [];
+	const str = spec.trim();
+	if (!str || str === 'false') return [];
+	if (/^(https?:|data:|blob:)/.test(str)) {
+		return [{ url: str, text: '', label: isDie ? '阵亡台词' : '配音 1' }];
+	}
+
+	// 支持 "ext:包名:2" / "ext:包名/sub:2:ogg" / "path:true" / "2"
+	const colonMatch = str.match(/^(?:(.+):)?(true|\d+)(?::([a-z0-9]+))?$/i);
+	if (colonMatch) {
+		const [, pathPart, numPart, extPart] = colonMatch;
+		const ext = extPart || 'mp3';
+		const prefix = pathPart ? `${pathPart.replace(/\/$/, '')}/` : '';
+		if (numPart === 'true') {
+			const stem = skillId;
+			return [{
+				url: toAudioUrl(`${prefix}${stem}.${ext}`, defaultDir, assetBase),
+				text: lookupSubtitle(stem, translateMap, isDie),
+				label: isDie ? '阵亡台词' : '配音 1',
+			}];
+		}
+		const count = Math.max(0, Math.min(8, parseInt(numPart, 10)));
+		const out = [];
+		for (let i = 1; i <= count; i++) {
+			const stem = isDie ? `${skillId}${i === 1 ? '' : i}` : `${skillId}${i}`;
+			out.push({
+				url: toAudioUrl(`${prefix}${stem}.${ext}`, defaultDir, assetBase),
+				text: lookupSubtitle(stem, translateMap, isDie),
+				label: `配音 ${i}`,
+			});
+		}
+		return out;
+	}
+
+	// 纯技能引用名（不含斜杠与后缀）
+	if (!isDie && !str.includes('/') && !str.includes(':')) {
+		if (/\.(mp3|ogg|wav|m4a)$/i.test(str)) {
+			const stem = extractAudioStem(str);
+			return [{
+				url: toAudioUrl(str, 'skill', assetBase),
+				text: lookupSubtitle(stem, translateMap, false),
+				label: '配音 1',
+			}];
+		}
+		if (skillMap?.[str] && !visited.has(str)) {
+			return resolveSkillVoicesFromMap(str, '', skillMap, translateMap, assetBase, visited);
+		}
+		return [1, 2].map(i => {
+			const stem = `${str}${i}`;
+			return {
+				url: toAudioUrl(`${stem}.mp3`, 'skill', assetBase),
+				text: lookupSubtitle(stem, translateMap, false),
+				label: `配音 ${i}`,
+			};
+		});
+	}
+
+	const stem = extractAudioStem(str);
+	return [{
+		url: toAudioUrl(str, defaultDir, assetBase),
+		text: lookupSubtitle(stem, translateMap, isDie),
+		label: isDie ? '阵亡台词' : '配音 1',
+	}];
+}
+
+function resolveSkillVoicesFromMap(skillId, charId, skillMap, translateMap, assetBase, visited) {
+	if (!skillId || visited.has(skillId)) return [];
+	visited.add(skillId);
+	const info = skillMap?.[skillId] || lib.skill?.[skillId];
+	if (info && typeof info === 'object') {
+		const spec = (charId && info.audioname2 && info.audioname2[charId] !== undefined)
+			? info.audioname2[charId]
+			: info.audio;
+		if (spec === false) return [];
+		if (spec !== undefined) {
+			return dedupeVoices(parseManualAudioSpec(skillId, spec, skillMap, translateMap, assetBase, visited, false));
+		}
+	}
+	// audio 未显式定义时，检查翻译表 #skillId1 / #skillId2 并兜底 1..2
+	const fallback = [];
+	for (let i = 1; i <= 4; i++) {
+		const stem = `${skillId}${i}`;
+		const sub = lookupSubtitle(stem, translateMap, false);
+		if (sub || i <= 2) {
+			fallback.push({
+				url: toAudioUrl(`${stem}.mp3`, 'skill', assetBase),
+				text: sub,
+				label: `配音 ${i}`,
+			});
+		}
+	}
+	return dedupeVoices(fallback);
+}
+
+function resolveSkillVoices(skillId, charId, skillMap, translateMap, assetBase) {
+	if (lib.skill?.[skillId] && lib.character?.[charId] && get?.Audio?.skill) {
+		try {
+			const res = get.Audio.skill({ skill: skillId, player: charId });
+			const list = Array.isArray(res?.audioList) ? res.audioList : [];
+			const mapped = list
+				.filter(item => item && typeof item.file === 'string' && item.file.trim())
+				.map((item, idx) => {
+					const stem = extractAudioStem(item.file);
+					return {
+						url: toAudioUrl(item.file, 'skill', assetBase),
+						text: (typeof item.text === 'string' && item.text.trim())
+							? stripHtml(item.text)
+							: lookupSubtitle(stem, translateMap, false),
+						label: `配音 ${idx + 1}`,
+					};
+				});
+			const deduped = dedupeVoices(mapped);
+			if (deduped.length > 0) return deduped;
+		} catch {
+			// 回退至静态表解析
+		}
+	}
+	return resolveSkillVoicesFromMap(skillId, charId, skillMap, translateMap, assetBase, new Set());
+}
+
+function resolveDieVoices(entry, translateMap, assetBase) {
+	if (!entry) return [];
+	if (lib.character?.[entry.id] && get?.Audio?.die) {
+		try {
+			const res = get.Audio.die({ player: entry.id });
+			const list = Array.isArray(res?.audioList) ? res.audioList : [];
+			const mapped = list
+				.filter(item => item && typeof item.file === 'string' && item.file.trim())
+				.map((item, idx) => {
+					const stem = extractAudioStem(item.file);
+					return {
+						url: toAudioUrl(item.file, 'die', assetBase),
+						text: (typeof item.text === 'string' && item.text.trim())
+							? stripHtml(item.text)
+							: lookupSubtitle(stem, translateMap, true),
+						label: list.length > 1 ? `阵亡 ${idx + 1}` : '阵亡台词',
+					};
+				});
+			const deduped = dedupeVoices(mapped);
+			if (deduped.length > 0) return deduped;
+		} catch {
+			// 回退至静态表解析
+		}
+	}
+
+	const collected = [];
+	const dieSpec = entry.dieAudios;
+	if (dieSpec !== undefined && dieSpec !== null) {
+		const list = Array.isArray(dieSpec) ? dieSpec : [dieSpec];
+		for (const item of list) {
+			collected.push(...parseManualAudioSpec(entry.id, item, {}, translateMap, assetBase, new Set(), true));
+		}
+	}
+
+	const tags = Array.isArray(entry.trashBin) ? entry.trashBin : [];
+	for (const tag of tags) {
+		if (typeof tag !== 'string' || !tag.startsWith('die:')) continue;
+		const val = tag.slice(4).trim();
+		if (!val || val === 'false') continue;
+		collected.push(...parseManualAudioSpec(entry.id, val, {}, translateMap, assetBase, new Set(), true));
+	}
+
+	if (collected.length === 0) {
+		collected.push({
+			url: toAudioUrl(`${entry.id}.mp3`, 'die', assetBase),
+			text: lookupSubtitle(entry.id, translateMap, true),
+			label: '阵亡台词',
+		});
+	}
+
+	return dedupeVoices(collected).map((v, idx, arr) => ({
+		...v,
+		label: arr.length > 1 ? `阵亡 ${idx + 1}` : '阵亡台词',
+	}));
+}
 
 function getExtBase() {
 	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
@@ -197,6 +559,8 @@ function parseCharacterEntry(charId, raw, packId, translateMap, introMap, titleM
 		};
 	});
 
+	const dieAudios = isObj ? raw.dieAudios : undefined;
+
 	return {
 		id: charId,
 		name,
@@ -207,6 +571,8 @@ function parseCharacterEntry(charId, raw, packId, translateMap, introMap, titleM
 		packId,
 		skills,
 		intro,
+		dieAudios,
+		trashBin: tags,
 		defaultImg,
 		fallbackImg,
 		skins,
@@ -234,6 +600,7 @@ function getPackSortWeight(packId) {
 function collectCatalog(skinsIndex) {
 	const assetBase = getAssetBase();
 	const translateMap = { ...(lib.translate || {}) };
+	const skillMap = { ...(lib.skill || {}) };
 	const introMap = { ...(lib.characterIntro || {}) };
 	const titleMap = { ...(lib.characterTitle || {}) };
 	const packCharsMap = new Map();
@@ -244,6 +611,11 @@ function collectCatalog(skinsIndex) {
 		if (packObj.translate && typeof packObj.translate === 'object') {
 			for (const [k, v] of Object.entries(packObj.translate)) {
 				if (translateMap[k] === undefined) translateMap[k] = v;
+			}
+		}
+		if (packObj.skill && typeof packObj.skill === 'object') {
+			for (const [k, v] of Object.entries(packObj.skill)) {
+				if (skillMap[k] === undefined) skillMap[k] = v;
 			}
 		}
 		if (packObj.characterIntro && typeof packObj.characterIntro === 'object') {
@@ -377,7 +749,7 @@ function collectCatalog(skinsIndex) {
 		}
 	}
 
-	return { characters, charById, packs, allSkins };
+	return { characters, charById, packs, allSkins, skillMap, translateMap };
 }
 
 function getEquippedSkin(charId) {
@@ -875,11 +1247,89 @@ function buildStyles() {
 }
 .sg-detail-head {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	gap: 10px;
 	flex-wrap: wrap;
 	border-bottom: 1px solid rgba(226, 184, 96, 0.25);
 	padding-bottom: 8px;
+}
+.sg-voice-hint {
+	font-size: 11px;
+	color: rgba(235, 206, 146, 0.72);
+	margin: -4px 0 10px;
+}
+.sg-voice-btn {
+	margin-left: auto;
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid rgba(226, 184, 96, 0.52);
+	background: rgba(255, 214, 130, 0.12);
+	color: #ffe4a3;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sg-voice-btn:hover {
+	background: rgba(255, 214, 130, 0.25);
+}
+.sg-voice-btn.is-playing {
+	background: linear-gradient(180deg, #d89b32, #8e5a14);
+	border-color: #fff0b8;
+	color: #fffaf0;
+}
+.sg-skill-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 4px;
+}
+.sg-skill-card.is-die {
+	border-color: rgba(214, 112, 92, 0.42);
+	background: rgba(28, 12, 10, 0.72);
+}
+.sg-skill-card.is-die .sg-skill-name {
+	color: #ff9c8a;
+}
+.sg-voice-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 6px;
+}
+.sg-voice-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	width: 100%;
+	text-align: left;
+	padding: 4px 8px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.2);
+	background: rgba(255, 224, 160, 0.05);
+	color: rgba(244, 232, 204, 0.88);
+	font-size: 11.5px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+.sg-voice-item:hover {
+	border-color: rgba(255, 218, 128, 0.55);
+	background: rgba(255, 214, 130, 0.14);
+}
+.sg-voice-item.is-playing {
+	border-color: #ffe28a;
+	background: rgba(214, 152, 48, 0.28);
+	color: #fff6dc;
+}
+.sg-voice-item-tag {
+	flex: 0 0 auto;
+	color: #ffd36b;
+	font-weight: 700;
+}
+.sg-voice-item-txt {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 .sg-detail-name {
 	font-size: 22px;
@@ -999,6 +1449,7 @@ export function isShoushaGalleryOpen() {
 }
 
 export function closeShoushaGallery() {
+	stopVoicePreview();
 	const host = document.getElementById(HOST_ID);
 	if (host) host.remove();
 	if (keydownBound) {
@@ -1171,6 +1622,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 
 	// ---- 详情弹层 ----
 	const closeDetail = () => {
+		stopVoicePreview();
 		const mask = shadow.getElementById('sg-detail-mask');
 		if (mask) mask.remove();
 		state.detailOpen = false;
@@ -1310,6 +1762,30 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			titleEl.textContent = entry.title;
 			head.appendChild(titleEl);
 		}
+		const allCharVoices = [];
+		const skillVoicesMap = new Map();
+		for (const sk of entry.skills) {
+			const vs = resolveSkillVoices(sk.id, entry.id, catalog.skillMap, catalog.translateMap, assetBase);
+			skillVoicesMap.set(sk.id, vs);
+			allCharVoices.push(...vs);
+		}
+		const dieVoices = resolveDieVoices(entry, catalog.translateMap, assetBase);
+		allCharVoices.push(...dieVoices);
+		const dedupedAllVoices = dedupeVoices(allCharVoices);
+
+		if (dedupedAllVoices.length > 0) {
+			let allIdx = 0;
+			const randVoiceBtn = document.createElement('button');
+			randVoiceBtn.type = 'button';
+			randVoiceBtn.className = 'sg-voice-btn';
+			randVoiceBtn.textContent = '🔊 随机试听';
+			randVoiceBtn.addEventListener('click', () => {
+				const v = dedupedAllVoices[allIdx % dedupedAllVoices.length];
+				allIdx++;
+				playVoicePreview(v, randVoiceBtn, shadow);
+			});
+			head.appendChild(randVoiceBtn);
+		}
 		right.appendChild(head);
 
 		const meta = document.createElement('div');
@@ -1332,6 +1808,11 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		}
 		right.appendChild(meta);
 
+		const voiceHint = document.createElement('div');
+		voiceHint.className = 'sg-voice-hint';
+		voiceHint.textContent = '提示：点击技能或台词即可试听原版配音（内置 728 款皮肤当前共用武将原版语音）。';
+		right.appendChild(voiceHint);
+
 		if (entry.skills.length === 0) {
 			const skEmpty = document.createElement('div');
 			skEmpty.className = 'sg-skill-card';
@@ -1341,15 +1822,95 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			for (const sk of entry.skills) {
 				const sc = document.createElement('div');
 				sc.className = 'sg-skill-card';
+				const skHead = document.createElement('div');
+				skHead.className = 'sg-skill-head';
 				const sn = document.createElement('div');
 				sn.className = 'sg-skill-name';
 				sn.textContent = `【${sk.name}】`;
+				skHead.appendChild(sn);
+
+				const voices = skillVoicesMap.get(sk.id) || [];
+				if (voices.length > 0) {
+					let skIdx = 0;
+					const playBtn = document.createElement('button');
+					playBtn.type = 'button';
+					playBtn.className = 'sg-voice-btn';
+					playBtn.textContent = '🔊 试听';
+					playBtn.addEventListener('click', () => {
+						const v = voices[skIdx % voices.length];
+						skIdx++;
+						playVoicePreview(v, playBtn, shadow);
+					});
+					skHead.appendChild(playBtn);
+				}
+
 				const sd = document.createElement('div');
 				sd.className = 'sg-skill-desc';
 				sd.textContent = sk.desc || '暂无技能描述';
-				sc.append(sn, sd);
+				sc.append(skHead, sd);
+
+				if (voices.length > 0) {
+					const vList = document.createElement('div');
+					vList.className = 'sg-voice-list';
+					voices.forEach((v, idx) => {
+						const row = document.createElement('button');
+						row.type = 'button';
+						row.className = 'sg-voice-item';
+						const tag = document.createElement('span');
+						tag.className = 'sg-voice-item-tag';
+						tag.textContent = `🔊 ${v.label || `配音 ${idx + 1}`}`;
+						const txt = document.createElement('span');
+						txt.className = 'sg-voice-item-txt';
+						txt.textContent = v.text || '点击试听此条语音';
+						row.append(tag, txt);
+						row.addEventListener('click', () => playVoicePreview(v, row, shadow));
+						vList.appendChild(row);
+					});
+					sc.appendChild(vList);
+				}
 				right.appendChild(sc);
 			}
+		}
+
+		if (dieVoices.length > 0) {
+			const dc = document.createElement('div');
+			dc.className = 'sg-skill-card is-die';
+			const dHead = document.createElement('div');
+			dHead.className = 'sg-skill-head';
+			const dn = document.createElement('div');
+			dn.className = 'sg-skill-name';
+			dn.textContent = '阵亡语音';
+			let dieIdx = 0;
+			const dieBtn = document.createElement('button');
+			dieBtn.type = 'button';
+			dieBtn.className = 'sg-voice-btn';
+			dieBtn.textContent = '🔊 试听阵亡';
+			dieBtn.addEventListener('click', () => {
+				const v = dieVoices[dieIdx % dieVoices.length];
+				dieIdx++;
+				playVoicePreview(v, dieBtn, shadow);
+			});
+			dHead.append(dn, dieBtn);
+			dc.appendChild(dHead);
+
+			const dvList = document.createElement('div');
+			dvList.className = 'sg-voice-list';
+			dieVoices.forEach((v, idx) => {
+				const row = document.createElement('button');
+				row.type = 'button';
+				row.className = 'sg-voice-item';
+				const tag = document.createElement('span');
+				tag.className = 'sg-voice-item-tag';
+				tag.textContent = `🔊 ${v.label || `阵亡 ${idx + 1}`}`;
+				const txt = document.createElement('span');
+				txt.className = 'sg-voice-item-txt';
+				txt.textContent = v.text || '点击试听阵亡语音';
+				row.append(tag, txt);
+				row.addEventListener('click', () => playVoicePreview(v, row, shadow));
+				dvList.appendChild(row);
+			});
+			dc.appendChild(dvList);
+			right.appendChild(dc);
 		}
 
 		if (entry.intro) {
