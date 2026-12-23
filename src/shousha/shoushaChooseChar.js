@@ -1,9 +1,10 @@
 // shoushaChooseChar.js — 手杀原版选将界面增强模块（纯装饰与技能速览，不覆写任何模式选将逻辑）
 import { lib, get, ui } from 'noname';
 import { getEffectiveVolume } from './shoushaAudio.js';
+import { normalizeCharacterButton } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.10.0';
+const EXT_VERSION = '1.10.1';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;
@@ -132,6 +133,12 @@ function enhanceDialog(dialogEl, arenaEl) {
 
 	const isFree = isFreeChooseDialog(dialogEl);
 	const buttons = dialogEl.querySelectorAll('.button.character');
+	// 对当前可见选将按钮立即执行立绘规范化，防止第三方扩展 1:1.83 原画被底层剪影遮挡
+	for (const btn of buttons) {
+		if (!btn.classList.contains('nodisplay') && btn.offsetParent !== null) {
+			normalizeCharacterButton(btn);
+		}
+	}
 	if (isFree) {
 		dialogEl.classList.remove('shousha-choose-dialog', 'is-compact');
 		dialogEl.classList.add('shousha-freechoose-dialog');

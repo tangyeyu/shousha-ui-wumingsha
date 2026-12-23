@@ -719,6 +719,16 @@ body.shousha-low-perf #arena.decadeUI .dialog.shousha-freechoose-dialog .buttons
 	transition: none !important;
 }
 
+/* 通用兜底：确保任何对话框内的 1:1.83 自带透明露头原画均底部对齐铺满 */
+#window > #arena.decadeUI .dialog .buttons > .button.character.decadeUI.shousha-native-outcrop > .character,
+#window > #arena.decadeUI .dialog .buttons > .button.character.decadeUI > .character.shousha-native-outcrop {
+	top: -15.5% !important;
+	bottom: 2.5% !important;
+	background-position: center bottom !important;
+	background-size: cover !important;
+	border-radius: 0 0 5px 5px !important;
+}
+
 body.shousha-low-perf #arena.decadeUI .dialog.shousha-choose-dialog .buttons > .button.character.decadeUI.selected::before {
 	animation: none !important;
 }

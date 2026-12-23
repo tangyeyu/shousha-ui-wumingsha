@@ -291,7 +291,7 @@ export async function updatePlayerOutcropAvatar(player, outcropStyle) {
 		const applied = await applyOutcropAvatar(charName, avatarNode, outcropStyle);
 		if (!applied) {
 			const primaryUrl = extractPrimaryBgUrl(avatarNode.style.backgroundImage);
-			await normalizeBuiltInPortrait(avatarNode, primaryUrl, false);
+			await normalizeBuiltInPortrait(avatarNode, primaryUrl, false, true);
 		}
 	};
 
@@ -339,18 +339,19 @@ function extractPrimaryBgUrl(bgCss) {
 /**
  * 探测立绘是否加载成功以及是否为 1:1.83 自带透明露头原画
  * @param {string} url
+ * @param {boolean} [immediate=false] - 牌桌头像与可见选将卡直连探测，避免被 2500+ 隐藏按钮队列饿死
  * @returns {Promise<{ ok: boolean, isTallOutcrop: boolean }>}
  */
-function inspectPortraitImage(url) {
+function inspectPortraitImage(url, immediate = false) {
 	if (portraitMetaCache.has(url)) {
 		return portraitMetaCache.get(url);
 	}
 
 	const promise = new Promise(resolve => {
-		requestQueue.add(() => {
+		const run = queued => {
 			const img = new Image();
 			const finish = res => {
-				requestQueue.next();
+				if (queued) requestQueue.next();
 				resolve(res);
 			};
 			img.onload = () => {
@@ -363,7 +364,12 @@ function inspectPortraitImage(url) {
 			};
 			img.onerror = () => finish({ ok: false, isTallOutcrop: false });
 			img.src = url;
-		});
+		};
+		if (immediate) {
+			run(false);
+		} else {
+			requestQueue.add(() => run(true));
+		}
 	});
 
 	portraitMetaCache.set(url, promise);
@@ -375,11 +381,12 @@ function inspectPortraitImage(url) {
  * @param {HTMLElement} node
  * @param {string|null} primaryUrl
  * @param {boolean} isCharButton
+ * @param {boolean} [immediate=false]
  * @returns {Promise<boolean>}
  */
-async function normalizeBuiltInPortrait(node, primaryUrl, isCharButton) {
+async function normalizeBuiltInPortrait(node, primaryUrl, isCharButton, immediate = false) {
 	if (!node || !primaryUrl) return false;
-	const meta = await inspectPortraitImage(primaryUrl);
+	const meta = await inspectPortraitImage(primaryUrl, immediate);
 	// 防止异步返回时节点已被切换到其他武将
 	if (extractPrimaryBgUrl(node.style.backgroundImage) !== primaryUrl) {
 		return false;
@@ -400,6 +407,44 @@ async function normalizeBuiltInPortrait(node, primaryUrl, isCharButton) {
 		}
 	}
 	return meta.isTallOutcrop;
+}
+
+/** @type {IntersectionObserver|null} 选将卡可见性立绘规范化观察器 */
+let portraitNormalizeObserver = null;
+
+function getPortraitNormalizeObserver() {
+	if (!portraitNormalizeObserver) {
+		portraitNormalizeObserver = new IntersectionObserver(
+			entries => {
+				for (const entry of entries) {
+					if (!entry.isIntersecting) continue;
+					const el = entry.target;
+					portraitNormalizeObserver.unobserve(el);
+					const primaryUrl = extractPrimaryBgUrl(el.style.backgroundImage);
+					if (primaryUrl) {
+						normalizeBuiltInPortrait(el, primaryUrl, true, true);
+					}
+				}
+			},
+			{ rootMargin: "160px" }
+		);
+	}
+	return portraitNormalizeObserver;
+}
+
+/**
+ * 立即规范化单个选将按钮的立绘（用于可见卡片兜底与翻页/筛选后即时剥离剪影）
+ * @param {HTMLElement} node
+ * @returns {Promise<boolean>}
+ */
+export function normalizeCharacterButton(node) {
+	if (!node) return Promise.resolve(false);
+	const primaryUrl = extractPrimaryBgUrl(node.style.backgroundImage);
+	if (!primaryUrl) return Promise.resolve(false);
+	if (portraitNormalizeObserver) {
+		portraitNormalizeObserver.unobserve(node);
+	}
+	return normalizeBuiltInPortrait(node, primaryUrl, true, true);
 }
 
 /**
@@ -512,17 +557,33 @@ function hookSetBackground() {
 				}
 
 				const target = this;
-				setTimeout(async () => {
-					if (isPlayerAvatar) {
+				if (isPlayerAvatar) {
+					setTimeout(async () => {
 						if (getOutcropStyle() !== "off") {
 							const applied = await applyOutcropAvatar(name, target);
 							if (applied) return;
 						}
-						await normalizeBuiltInPortrait(target, primaryUrl, false);
-					} else if (isCharButton) {
-						await normalizeBuiltInPortrait(target, primaryUrl, true);
+						await normalizeBuiltInPortrait(target, primaryUrl, false, true);
+					}, 0);
+				} else if (isCharButton && primaryUrl) {
+					if (portraitMetaCache.has(primaryUrl)) {
+						// 已探测过的立绘立即剥离底层剪影并应用 1:1.83 露头标记
+						normalizeBuiltInPortrait(target, primaryUrl, true, true);
+					} else {
+						// 仅观察可见选将卡，避免 2500+ 隐藏自由选将按钮把第三方武将挤到队列末尾
+						const observer = getPortraitNormalizeObserver();
+						observer.observe(target);
+						requestAnimationFrame(() => {
+							if (target.isConnected && target.offsetParent !== null) {
+								const curUrl = extractPrimaryBgUrl(target.style.backgroundImage);
+								if (curUrl) {
+									observer.unobserve(target);
+									normalizeBuiltInPortrait(target, curUrl, true, true);
+								}
+							}
+						});
 					}
-				}, 0);
+				}
 			}
 		}
 
@@ -541,16 +602,18 @@ function hookSmoothAvatar() {
 	lib.element.Player.prototype.smoothAvatar = function (vice, video) {
 		const result = originalSmoothAvatar.call(this, vice, video);
 
-		if (getOutcropStyle() !== "off") {
-			const player = this;
-			setTimeout(() => {
-				const characterName = vice ? player.name2 : player.name1 || player.name;
-				const avatarNode = vice ? player.node?.avatar2 : player.node?.avatar;
-				if (characterName && avatarNode) {
-					applyOutcropAvatar(characterName, avatarNode);
-				}
-			}, 150);
-		}
+		const player = this;
+		setTimeout(async () => {
+			const characterName = vice ? player.name2 : player.name1 || player.name;
+			const avatarNode = vice ? player.node?.avatar2 : player.node?.avatar;
+			if (!characterName || !avatarNode) return;
+			if (getOutcropStyle() !== "off") {
+				const applied = await applyOutcropAvatar(characterName, avatarNode);
+				if (applied) return;
+			}
+			const primaryUrl = extractPrimaryBgUrl(avatarNode.style.backgroundImage);
+			if (primaryUrl) await normalizeBuiltInPortrait(avatarNode, primaryUrl, false, true);
+		}, 150);
 
 		return result;
 	};
@@ -567,14 +630,18 @@ function hookChangeSkin() {
 	lib.element.Player.prototype.changeSkin = function (map, character) {
 		const result = originalChangeSkin.call(this, map, character);
 
-		if (getOutcropStyle() !== "off" && character) {
+		if (character) {
 			const player = this;
-			setTimeout(() => {
+			setTimeout(async () => {
 				const isVice = player.name2 === character;
 				const avatarNode = isVice ? player.node?.avatar2 : player.node?.avatar;
-				if (avatarNode) {
-					applyOutcropAvatar(character, avatarNode);
+				if (!avatarNode) return;
+				if (getOutcropStyle() !== "off") {
+					const applied = await applyOutcropAvatar(character, avatarNode);
+					if (applied) return;
 				}
+				const primaryUrl = extractPrimaryBgUrl(avatarNode.style.backgroundImage);
+				if (primaryUrl) await normalizeBuiltInPortrait(avatarNode, primaryUrl, false, true);
 			}, 150);
 		}
 
@@ -593,23 +660,24 @@ function hookShowCharacter() {
 	lib.element.Player.prototype.$showCharacter = function (num, log) {
 		const result = original$showCharacter.call(this, num, log);
 
-		if (getOutcropStyle() !== "off") {
-			const player = this;
-			setTimeout(() => {
-				if ((num === 0 || num === 2) && player.node?.avatar) {
-					const name1 = player.name1 || player.name;
-					if (name1) {
-						applyOutcropAvatar(name1, player.node.avatar);
-					}
+		const player = this;
+		setTimeout(async () => {
+			const fixOne = async (charName, avatarNode) => {
+				if (!charName || !avatarNode) return;
+				if (getOutcropStyle() !== "off") {
+					const applied = await applyOutcropAvatar(charName, avatarNode);
+					if (applied) return;
 				}
-				if ((num === 1 || num === 2) && player.node?.avatar2) {
-					const name2 = player.name2;
-					if (name2) {
-						applyOutcropAvatar(name2, player.node.avatar2);
-					}
-				}
-			}, 50);
-		}
+				const primaryUrl = extractPrimaryBgUrl(avatarNode.style.backgroundImage);
+				if (primaryUrl) await normalizeBuiltInPortrait(avatarNode, primaryUrl, false, true);
+			};
+			if ((num === 0 || num === 2) && player.node?.avatar) {
+				await fixOne(player.name1 || player.name, player.node.avatar);
+			}
+			if ((num === 1 || num === 2) && player.node?.avatar2) {
+				await fixOne(player.name2, player.node.avatar2);
+			}
+		}, 50);
 
 		return result;
 	};
