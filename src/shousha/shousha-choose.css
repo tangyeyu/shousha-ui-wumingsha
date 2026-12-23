@@ -1,0 +1,714 @@
+/* shousha-choose.css — 手杀原版选将界面样式（全模式通用，零破坏性） */
+
+/* ---- 选将主对话框（#window > 提高至 (2,5,0)，彻底压过 dialog.css 中 othersOn 的固定 left/height；排除自由选将 .scroll3） ---- */
+#window > #arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI.choose-character.dui-mobile > .dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style] > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style] > .dialog.scroll1.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style] > .dialog.scroll2.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style] > .dialog.addNewRow.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style].choose-character > .dialog.scroll1:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI[data-loading-style].choose-character > .dialog.scroll2:not(.scroll3):not(.shousha-freechoose-dialog),
+#window > #arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) {
+	width: min(880px, 94%) !important;
+	max-width: 94% !important;
+	height: auto !important;
+	min-height: 236px !important;
+	max-height: 68% !important;
+	left: 0 !important;
+	right: 0 !important;
+	margin-left: auto !important;
+	margin-right: auto !important;
+	top: auto !important;
+	bottom: 76px !important;
+	transform: none !important;
+	padding: 10px 16px 12px !important;
+	box-sizing: border-box !important;
+	border-radius: 12px !important;
+	border: 1.5px solid rgba(226, 184, 96, 0.72) !important;
+	background:
+		linear-gradient(180deg, rgba(34, 24, 16, 0.96), rgba(18, 13, 9, 0.98)),
+		url("../../assets/choose/newdialog1.png") center / 100% 100% no-repeat !important;
+	box-shadow:
+		0 16px 42px rgba(0, 0, 0, 0.72),
+		inset 0 1px 0 rgba(255, 232, 173, 0.28),
+		inset 0 0 22px rgba(180, 128, 46, 0.14) !important;
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: stretch !important;
+	overflow: visible !important;
+	z-index: 12 !important;
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) > .content-container,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) > .content-container {
+	position: relative !important;
+	top: auto !important;
+	bottom: auto !important;
+	left: auto !important;
+	right: auto !important;
+	width: 100% !important;
+	flex: 1 1 auto !important;
+	min-height: 0 !important;
+	height: auto !important;
+	max-height: none !important;
+	overflow-y: auto !important;
+	overflow-x: hidden !important;
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) > .content-container > .content,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) > .content-container > .content {
+	position: relative !important;
+	width: 100% !important;
+	height: auto !important;
+	padding-bottom: 4px !important;
+}
+
+/* ---- 选将标题栏 ---- */
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption {
+	position: relative !important;
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	gap: 12px !important;
+	margin: 2px auto 10px !important;
+	padding: 4px 18px !important;
+	font-family: "shousha", "Microsoft YaHei", sans-serif !important;
+	font-size: 20px !important;
+	font-weight: 700 !important;
+	letter-spacing: 3px !important;
+	color: #f8dfa0 !important;
+	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 10px rgba(235, 184, 78, 0.35) !important;
+	background: linear-gradient(90deg, transparent, rgba(208, 160, 68, 0.22), transparent) !important;
+	border-radius: 6px !important;
+	width: fit-content !important;
+	max-width: 90% !important;
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::before,
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::after,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::before,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::after {
+	content: "";
+	display: inline-block;
+	width: 44px;
+	height: 2px;
+	background: linear-gradient(90deg, transparent, rgba(238, 198, 108, 0.85));
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::after,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption::after {
+	background: linear-gradient(90deg, rgba(238, 198, 108, 0.85), transparent);
+}
+
+/* ---- 候选武将容器 ---- */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	justify-content: center !important;
+	align-items: flex-start !important;
+	gap: 4px 2px !important;
+	padding: 8px 6px 10px !important;
+	width: 100% !important;
+	box-sizing: border-box !important;
+}
+
+/* ---- 手杀选将武将卡（带势力竖条边框，按 150% 缩放逻辑 1280×720 校准） ---- */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI {
+	position: relative !important;
+	width: 110px !important;
+	height: 152px !important;
+	margin: 6px 6px !important;
+	border-radius: 8px !important;
+	background-color: #241913 !important;
+	background-size: 0 0 !important;
+	background-position: 9999px 9999px !important;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(212, 174, 96, 0.35) !important;
+	transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, box-shadow 0.16s ease !important;
+	overflow: visible !important;
+	cursor: pointer !important;
+}
+
+/* 候选 ≥ 7 时紧凑模式，防止 150% 缩放下 2v2 七张卡折行溢出 */
+#arena.decadeUI .dialog.shousha-choose-dialog.is-compact .buttons > .button.character.decadeUI {
+	width: 94px !important;
+	height: 130px !important;
+	margin: 5px 4px !important;
+}
+
+/* 选将框内「选择座位 / 身份」行紧凑化，避免把候选卡挤出视口 */
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .placeholder.add-setting,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .placeholder.add-setting {
+	display: none !important;
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption.add-setting,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .caption.add-setting {
+	font-size: 13px !important;
+	margin: 2px auto 4px !important;
+	padding: 2px 12px !important;
+	letter-spacing: 1px !important;
+}
+
+#arena.decadeUI.choose-character > .dialog:not(.scroll3):not(.shousha-freechoose-dialog) table.add-setting,
+#arena.decadeUI > .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) table.add-setting {
+	max-width: 340px !important;
+	margin: 0 auto 4px !important;
+}
+
+/* 底层势力竖条框（name2_<group>.png） */
+.button.character.decadeUI > .shousha-char-frame {
+	position: absolute !important;
+	inset: 0 !important;
+	z-index: 0 !important;
+	border-radius: 8px !important;
+	background-size: 100% 100% !important;
+	background-repeat: no-repeat !important;
+	pointer-events: none !important;
+}
+
+/* 武将立绘层精准嵌在右侧立绘框内（避开左侧 17.5% 势力竖条） */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character {
+	position: absolute !important;
+	left: 17.5% !important;
+	right: auto !important;
+	top: 2% !important;
+	bottom: 2.5% !important;
+	width: 80.5% !important;
+	height: auto !important;
+	z-index: 1 !important;
+	border-radius: 5px !important;
+	background-size: cover !important;
+	background-position: center top !important;
+	clip-path: none !important;
+	-webkit-clip-path: none !important;
+	pointer-events: none !important;
+}
+
+/* 露头模式选将卡顶部轻度露头（不挡左侧名字） */
+#arena.decadeUI[data-outcrop-skin="shousha"].choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character.has-outcrop,
+#arena.decadeUI[data-outcrop-skin="shousha"] .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character.has-outcrop {
+	top: -6% !important;
+	height: auto !important;
+}
+
+/* 1:1.83 自带透明露头原画：底部对齐铺满卡框，顶部透明区探出框外露头 */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.shousha-native-outcrop > .character,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.shousha-native-outcrop > .character,
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character.shousha-native-outcrop,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .character.shousha-native-outcrop {
+	top: -15.5% !important;
+	bottom: 2.5% !important;
+	background-position: center bottom !important;
+	background-size: cover !important;
+	border-radius: 0 0 5px 5px !important;
+}
+
+/* 武将竖排名字嵌入左侧势力竖条内 */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .name,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .name {
+	position: absolute !important;
+	left: 1px !important;
+	right: auto !important;
+	top: 23px !important;
+	width: 18px !important;
+	height: auto !important;
+	max-height: 92px !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	z-index: 3 !important;
+	font-family: "shousha", "Microsoft YaHei", sans-serif !important;
+	font-size: 12px !important;
+	font-weight: 700 !important;
+	line-height: 1.05 !important;
+	letter-spacing: 0 !important;
+	text-align: center !important;
+	color: #fff6dc !important;
+	text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px rgba(0, 0, 0, 0.95) !important;
+	filter: brightness(1.25) !important;
+	background: none !important;
+	pointer-events: none !important;
+}
+
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .name span,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .name span {
+	filter: brightness(1.28) !important;
+	text-shadow: 0 1px 2px #000, 0 0 4px #000 !important;
+}
+
+#arena.decadeUI .dialog.shousha-choose-dialog.is-compact .buttons > .button.character.decadeUI > .name {
+	top: 20px !important;
+	width: 16px !important;
+	font-size: 11px !important;
+}
+
+/* 体力值/勾玉槽嵌入左下角 */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .hp,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI > .hp {
+	position: absolute !important;
+	left: 2px !important;
+	right: auto !important;
+	bottom: 6px !important;
+	top: auto !important;
+	width: 18px !important;
+	height: auto !important;
+	z-index: 4 !important;
+	display: flex !important;
+	flex-direction: column-reverse !important;
+	align-items: center !important;
+	gap: 1px !important;
+	font-size: 11px !important;
+	color: #b7ff7f !important;
+	text-shadow: 0 1px 2px #000 !important;
+	pointer-events: none !important;
+}
+
+/* 单势力隐藏右上角重复势力块（name2_<group>.png 左上自带篆书势力标） */
+.button.character.decadeUI[data-double-group="0"] > .identity {
+	display: none !important;
+}
+
+.button.character.decadeUI[data-double-group="1"] > .identity {
+	z-index: 4 !important;
+	transform: scale(0.82);
+	transform-origin: top right;
+}
+
+/* 技能查看提示角标（右上半透明圆标，悬停卡片才亮） */
+.button.character.decadeUI > .intro {
+	z-index: 5 !important;
+	opacity: 0.72;
+	transition: opacity 0.15s ease;
+}
+
+.button.character.decadeUI:hover > .intro {
+	opacity: 1;
+}
+
+/* 同名武将「切换」胶囊按钮 */
+.button.character.decadeUI > .button.replaceButton {
+	position: absolute !important;
+	left: auto !important;
+	right: 6px !important;
+	top: auto !important;
+	bottom: 6px !important;
+	width: auto !important;
+	height: auto !important;
+	padding: 2px 9px !important;
+	border-radius: 999px !important;
+	border: 1px solid rgba(242, 200, 110, 0.85) !important;
+	background: linear-gradient(180deg, rgba(64, 42, 20, 0.92), rgba(34, 21, 10, 0.95)) !important;
+	color: #f9e1a4 !important;
+	font-family: "shousha", "Microsoft YaHei", sans-serif !important;
+	font-size: 11px !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+	letter-spacing: 1px !important;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65) !important;
+	z-index: 6 !important;
+	transition: filter 0.14s ease, transform 0.14s ease !important;
+}
+
+.button.character.decadeUI > .button.replaceButton:hover {
+	filter: brightness(1.22) !important;
+	transform: scale(1.06) !important;
+}
+
+/* 悬停与选中态（金光上浮） */
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI:hover,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI:hover {
+	transform: translateY(-6px) scale(1.035) !important;
+	z-index: 8 !important;
+	box-shadow: 0 12px 26px rgba(0, 0, 0, 0.68), 0 0 0 1.5px rgba(255, 224, 132, 0.85) !important;
+}
+
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected {
+	transform: translateY(-8px) scale(1.055) !important;
+	z-index: 9 !important;
+	box-shadow:
+		0 14px 30px rgba(0, 0, 0, 0.72),
+		0 0 0 2px #ffe699,
+		0 0 22px rgba(255, 200, 74, 0.72) !important;
+}
+
+#arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected::before,
+#arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected::before {
+	opacity: 1 !important;
+	animation: shousha-glow-pulse 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes shousha-glow-pulse {
+	from { filter: brightness(0.95); }
+	to { filter: brightness(1.28); }
+}
+
+/* ---- 手杀选将倒计时进度条（纯视觉装饰） ---- */
+.shousha-choose-timer {
+	position: relative !important;
+	width: min(460px, 78%) !important;
+	height: 12px !important;
+	margin: 4px auto 6px !important;
+	border-radius: 999px !important;
+	background: rgba(18, 12, 8, 0.85) url("../../assets/choose/time.png") center / 100% 100% no-repeat !important;
+	border: 1px solid rgba(226, 184, 96, 0.45) !important;
+	overflow: hidden !important;
+	pointer-events: none !important;
+}
+
+.shousha-choose-timer-fill {
+	position: relative !important;
+	width: 100% !important;
+	height: 100% !important;
+	border-radius: 999px !important;
+	background: linear-gradient(90deg, #ffca57, #f59c2e, #e86f1c) !important;
+	box-shadow: 0 0 10px rgba(255, 196, 86, 0.65) !important;
+	transform-origin: left center !important;
+	animation: shousha-timer-drain 45s linear forwards !important;
+}
+
+@keyframes shousha-timer-drain {
+	from { transform: scaleX(1); }
+	to { transform: scaleX(0); }
+}
+
+/* ---- 实时武将技能速览栏 ---- */
+.shousha-choose-skillbar {
+	position: relative !important;
+	width: 100% !important;
+	min-height: 52px !important;
+	max-height: 92px !important;
+	overflow-y: auto !important;
+	margin-top: 2px !important;
+	padding: 8px 14px 10px !important;
+	box-sizing: border-box !important;
+	border-radius: 8px !important;
+	border: 1px solid rgba(218, 178, 96, 0.36) !important;
+	background: linear-gradient(180deg, rgba(20, 14, 10, 0.88), rgba(14, 10, 7, 0.94)) !important;
+	color: #efe2c4 !important;
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif !important;
+	font-size: 12px !important;
+	line-height: 1.55 !important;
+	text-align: left !important;
+}
+
+.shousha-choose-skillbar-head {
+	font-weight: 700;
+	color: #f8dfa0;
+	margin-bottom: 2px;
+	display: inline;
+	margin-right: 8px;
+}
+
+.shousha-choose-skillbar-empty {
+	color: rgba(239, 226, 196, 0.62);
+	text-align: center;
+}
+
+.shousha-choose-skill-item {
+	display: inline;
+	margin-right: 10px;
+}
+
+.shousha-choose-skill-name {
+	color: #ffd36b;
+	font-weight: 700;
+	margin-right: 3px;
+}
+
+.shousha-choose-skill-desc {
+	color: rgba(244, 232, 204, 0.9);
+}
+
+/* ---- 选将底部控制按钮（保留手杀原版贴图按钮，不给外层 .control 加底条） ---- */
+#arena.decadeUI.choose-character > #dui-controls {
+	bottom: 18px !important;
+	z-index: 14 !important;
+	gap: 16px !important;
+}
+
+#arena.decadeUI.choose-character > #dui-controls > .control {
+	background: transparent !important;
+	border: none !important;
+	box-shadow: none !important;
+	padding: 0 !important;
+}
+
+#arena.decadeUI.choose-character > #dui-controls > .control > div {
+	transition: transform 0.14s ease, filter 0.14s ease !important;
+}
+
+#arena.decadeUI.choose-character > #dui-controls > .control > div:not(.disabled):hover {
+	filter: brightness(1.16) !important;
+	transform: translateY(-2px) scale(1.03) !important;
+}
+
+#arena.decadeUI.choose-character > #dui-controls > .control > div.disabled {
+	opacity: 0.48 !important;
+	filter: grayscale(0.55) !important;
+}
+
+/* ============================================================================
+ * 「自由选将」（.dialog.scroll3 / .shousha-freechoose-dialog）独立布局
+ * 居中固定高度、给右侧竖排分类栏留出空间、修复搜索栏折行、紧凑卡片可滚动
+ * ============================================================================ */
+#window > #arena.decadeUI > .dialog.scroll3,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog {
+	width: min(1140px, 96%) !important;
+	max-width: 96% !important;
+	height: 82% !important;
+	min-height: 400px !important;
+	max-height: 86% !important;
+	left: 0 !important;
+	right: 0 !important;
+	margin: 0 auto !important;
+	top: auto !important;
+	bottom: 64px !important;
+	transform: none !important;
+	padding: 10px 14px 10px !important;
+	box-sizing: border-box !important;
+	border-radius: 12px !important;
+	border: 1.5px solid rgba(226, 184, 96, 0.72) !important;
+	background:
+		linear-gradient(180deg, rgba(34, 24, 16, 0.96), rgba(18, 13, 9, 0.98)),
+		url("../../assets/choose/newdialog1.png") center / 100% 100% no-repeat !important;
+	box-shadow:
+		0 16px 42px rgba(0, 0, 0, 0.74),
+		inset 0 1px 0 rgba(255, 232, 173, 0.28),
+		inset 0 0 22px rgba(180, 128, 46, 0.14) !important;
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: stretch !important;
+	overflow: visible !important;
+	z-index: 13 !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 > .content-container,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog > .content-container {
+	position: relative !important;
+	top: auto !important;
+	bottom: auto !important;
+	left: auto !important;
+	right: auto !important;
+	width: 100% !important;
+	flex: 1 1 auto !important;
+	min-height: 200px !important;
+	height: auto !important;
+	max-height: none !important;
+	overflow-y: auto !important;
+	overflow-x: hidden !important;
+	padding-right: 8px !important;
+	box-sizing: border-box !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 > .content-container > .content,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog > .content-container > .content {
+	position: relative !important;
+	width: 100% !important;
+	height: auto !important;
+	padding-bottom: 8px !important;
+	box-sizing: border-box !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .caption.pointerspan,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .caption.pointerspan {
+	position: relative !important;
+	display: block !important;
+	width: 100% !important;
+	max-width: 100% !important;
+	margin: 0 0 8px !important;
+	padding: 4px 6px !important;
+	background: transparent !important;
+	letter-spacing: 0 !important;
+	font-size: 14px !important;
+	text-align: center !important;
+	color: #f6e0aa !important;
+	box-sizing: border-box !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .caption.pointerspan::before,
+#window > #arena.decadeUI > .dialog.scroll3 .caption.pointerspan::after,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .caption.pointerspan::before,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .caption.pointerspan::after {
+	display: none !important;
+	content: none !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system {
+	display: flex !important;
+	flex-wrap: nowrap !important;
+	align-items: center !important;
+	justify-content: center !important;
+	gap: 6px !important;
+	width: 100% !important;
+	margin: 0 0 6px !important;
+	padding: 0 !important;
+	box-sizing: border-box !important;
+	color: #f6e0aa !important;
+	font-size: 13px !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system label,
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system button,
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system span,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system label,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system button,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system span {
+	white-space: nowrap !important;
+	flex-shrink: 0 !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system select,
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system input,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system select,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system input {
+	background: rgba(22, 16, 11, 0.92) !important;
+	color: #f8e6bd !important;
+	border: 1px solid rgba(222, 180, 96, 0.58) !important;
+	border-radius: 5px !important;
+	padding: 3px 7px !important;
+	font-size: 12.5px !important;
+	outline: none !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system input,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system input {
+	min-width: 150px !important;
+	max-width: 240px !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .extension-OL-system button,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .extension-OL-system button {
+	background: linear-gradient(180deg, rgba(168, 120, 42, 0.92), rgba(108, 72, 22, 0.95)) !important;
+	color: #fff4d6 !important;
+	border: 1px solid rgba(245, 208, 122, 0.78) !important;
+	border-radius: 5px !important;
+	padding: 3px 12px !important;
+	font-size: 12.5px !important;
+	font-weight: 700 !important;
+	cursor: pointer !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons {
+	display: flex !important;
+	flex-wrap: wrap !important;
+	justify-content: flex-start !important;
+	align-items: flex-start !important;
+	gap: 6px !important;
+	padding: 4px 2px 8px !important;
+	width: 100% !important;
+	box-sizing: border-box !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI {
+	position: relative !important;
+	width: 88px !important;
+	height: 122px !important;
+	margin: 12px 4px 4px !important;
+	border-radius: 7px !important;
+	background-color: #241913 !important;
+	background-size: 0 0 !important;
+	background-position: 9999px 9999px !important;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(212, 174, 96, 0.34) !important;
+	transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.14s ease !important;
+	overflow: visible !important;
+	cursor: pointer !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI > .character,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI > .character {
+	position: absolute !important;
+	left: 17.5% !important;
+	right: auto !important;
+	top: 2% !important;
+	bottom: 2.5% !important;
+	width: 80.5% !important;
+	height: auto !important;
+	z-index: 1 !important;
+	border-radius: 4px !important;
+	background-size: cover !important;
+	background-position: center top !important;
+	clip-path: none !important;
+	-webkit-clip-path: none !important;
+	pointer-events: none !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI.shousha-native-outcrop > .character,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI.shousha-native-outcrop > .character,
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI > .character.shousha-native-outcrop,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI > .character.shousha-native-outcrop {
+	top: -15.5% !important;
+	bottom: 2.5% !important;
+	background-position: center bottom !important;
+	background-size: cover !important;
+	border-radius: 0 0 4px 4px !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI > .name,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI > .name {
+	position: absolute !important;
+	left: 1px !important;
+	right: auto !important;
+	top: 18px !important;
+	width: 15px !important;
+	height: auto !important;
+	max-height: 78px !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	z-index: 3 !important;
+	font-family: "shousha", "Microsoft YaHei", sans-serif !important;
+	font-size: 10.5px !important;
+	font-weight: 700 !important;
+	line-height: 1.05 !important;
+	text-align: center !important;
+	color: #fff6dc !important;
+	text-shadow: 0 1px 2px #000, 0 0 4px #000 !important;
+	filter: brightness(1.22) !important;
+	background: none !important;
+	pointer-events: none !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI > .hp,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI > .hp {
+	position: absolute !important;
+	left: 1px !important;
+	right: auto !important;
+	bottom: 5px !important;
+	top: auto !important;
+	width: 16px !important;
+	height: auto !important;
+	z-index: 4 !important;
+	display: flex !important;
+	flex-direction: column-reverse !important;
+	align-items: center !important;
+	gap: 1px !important;
+	font-size: 10px !important;
+	color: #b7ff7f !important;
+	text-shadow: 0 1px 2px #000 !important;
+	pointer-events: none !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 .buttons > .button.character.decadeUI:hover,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI:hover {
+	transform: translateY(-4px) scale(1.04) !important;
+	z-index: 8 !important;
+	box-shadow: 0 10px 20px rgba(0, 0, 0, 0.68), 0 0 0 1.5px rgba(255, 224, 132, 0.85) !important;
+}
+
+#window > #arena.decadeUI > .dialog.scroll3 > .shousha-choose-skillbar,
+#window > #arena.decadeUI > .dialog.shousha-freechoose-dialog > .shousha-choose-skillbar {
+	flex-shrink: 0 !important;
+	min-height: 38px !important;
+	max-height: 54px !important;
+	padding: 5px 12px !important;
+	font-size: 11.5px !important;
+	line-height: 1.45 !important;
+	margin-top: 6px !important;
+}

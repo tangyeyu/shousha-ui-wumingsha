@@ -1,0 +1,134 @@
+/* shousha-gameplay.css — 专为「界面缩放 150%」校准的局内牌桌视觉与交互优化 */
+
+/* ---- 1. 修复 othersOn 选项框在 150% 缩放窄窗下的固定 900px 溢出 ---- */
+#arena.decadeUI[data-loading-style="othersOn"] > .dialog.scroll1:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="othersOn"] > .dialog.scroll2:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="othersOn"] > .dialog.addNewRow:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="othersOff"] > .dialog.scroll1:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="othersOff"] > .dialog.scroll2:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="othersOff"] > .dialog.addNewRow:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="onlineUI"] > .dialog.scroll1:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="onlineUI"] > .dialog.scroll2:not(.dclieqiong):not(.shousha-choose-dialog),
+#arena.decadeUI[data-loading-style="onlineUI"] > .dialog.addNewRow:not(.dclieqiong):not(.shousha-choose-dialog) {
+	width: min(820px, 90%) !important;
+	max-width: 90% !important;
+	left: 0 !important;
+	right: 0 !important;
+	margin-left: auto !important;
+	margin-right: auto !important;
+	transform: none !important;
+	box-sizing: border-box !important;
+}
+
+/* ---- 2. 手牌悬停 / 选中 / 不可用状态增强（打牌与响应一眼分清） ---- */
+#arena.decadeUI #handcards1 > .card {
+	transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease, box-shadow 0.14s ease !important;
+	cursor: pointer;
+}
+
+#arena.decadeUI #handcards1 > .card:not(.selected):hover {
+	filter: brightness(1.09) drop-shadow(0 6px 12px rgba(255, 210, 108, 0.45));
+	z-index: 6;
+}
+
+#arena.decadeUI #handcards1 > .card.selected {
+	filter: brightness(1.12) drop-shadow(0 0 14px rgba(255, 204, 72, 0.85)) !important;
+	box-shadow: 0 0 0 2px #ffe49a, 0 10px 22px rgba(0, 0, 0, 0.55) !important;
+	z-index: 7;
+}
+
+#arena.decadeUI #handcards1 > .card.unselectable {
+	filter: brightness(0.72) saturate(0.8);
+}
+
+/* ---- 3. 局内操作按钮悬停反馈（保留手杀原版贴图按钮，不给外层 .control 加底条） ---- */
+#arena.decadeUI:not(.choose-character) > #dui-controls {
+	gap: 12px;
+}
+
+#arena.decadeUI:not(.choose-character) > #dui-controls > .control > div {
+	transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+#arena.decadeUI:not(.choose-character) > #dui-controls > .control > div:not(.disabled):hover {
+	filter: brightness(1.14);
+	transform: translateY(-1px) scale(1.03);
+}
+
+#arena.decadeUI:not(.choose-character) > #dui-controls > .control > div.disabled {
+	opacity: 0.45;
+	filter: grayscale(0.5);
+}
+
+/* ---- 4. 右下技能按钮区紧凑不挤叠（150% 缩放） ---- */
+#arena.decadeUI .skill-control > div > .trigger,
+#arena.decadeUI .skill-control > div > .enable {
+	margin: 2px 3px;
+	transition: transform 0.12s ease, filter 0.12s ease;
+	cursor: pointer;
+}
+
+#arena.decadeUI .skill-control > div > .trigger:hover,
+#arena.decadeUI .skill-control > div > .enable:hover {
+	filter: brightness(1.16);
+	transform: translateY(-1px);
+}
+
+/* ---- 5. 提示条与确认弹窗清晰描边（去掉宽黑条避免压手牌与装备栏顶部边框） ---- */
+#arena.decadeUI > .hand-tip {
+	bottom: calc(20% + 12px) !important;
+	font-size: 16px !important;
+	letter-spacing: 1px;
+	padding: 0 8px !important;
+	background: transparent !important;
+	text-shadow: 0 1px 3px #000, 0 0 6px #000 !important;
+}
+
+#arena.decadeUI > .hand-tip-info {
+	background: linear-gradient(90deg, transparent, rgba(16, 10, 6, 0.76) 18%, rgba(16, 10, 6, 0.76) 82%, transparent) !important;
+	text-shadow: 0 1px 3px #000, 0 0 6px #000 !important;
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog.nobutton {
+	bottom: calc(20% + 92px) !important;
+	padding: 6px 18px !important;
+	border-radius: 8px !important;
+	background: linear-gradient(90deg, transparent, rgba(18, 12, 8, 0.82) 15%, rgba(18, 12, 8, 0.82) 85%, transparent) !important;
+	text-shadow: 0 1px 3px #000, 0 0 6px #000 !important;
+}
+
+/* ---- 6. 补齐手杀样式思考/出牌条与距离标签防重叠 ---- */
+#arena.decadeUI .player:has(.timeai) > .seat,
+#arena.decadeUI .player:has(.timePhase) > .seat,
+#arena.decadeUI .player:has(.timerbar) > .seat,
+#arena.decadeUI .player.glow_phase > .seat {
+	opacity: 0 !important;
+	pointer-events: none !important;
+}
+
+#arena.decadeUI .player > .seat {
+	bottom: -24px !important;
+	transition: opacity 0.14s ease;
+}
+
+#arena.decadeUI .player > .primary-avatar > .action {
+	z-index: 90 !important;
+}
+
+/* ---- 7. 顶栏紧凑模式下保留清晰悬停触发区 ---- */
+body.shousha-compact-topbar #system {
+	z-index: 9980;
+}
+
+/* ---- 8. 牌桌 1:1.83 自带透明露头原画底部对齐铺满（避免顶部空缺） ---- */
+#window > #arena.decadeUI > .player > .primary-avatar.shousha-native-outcrop,
+#window > #arena.decadeUI > .player > .deputy-avatar.shousha-native-outcrop {
+	height: 118% !important;
+	top: auto !important;
+	bottom: 0.5px !important;
+	background-position: center bottom !important;
+	background-size: cover !important;
+	clip-path: none !important;
+	-webkit-clip-path: none !important;
+	border-radius: 0 0 8px 8px !important;
+}

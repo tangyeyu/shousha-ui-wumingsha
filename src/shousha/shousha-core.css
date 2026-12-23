@@ -1,0 +1,265 @@
+/* shousha-core v1.1.0 — 手杀（移动版）暗金主题快捷面板与 MVP 结算样式（Shadow DOM 隔离） */
+
+:host {
+	all: initial;
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+*, *::before, *::after {
+	box-sizing: border-box;
+}
+
+.shousha-fab {
+	position: fixed !important;
+	top: 44px !important;
+	right: 10px !important;
+	left: auto !important;
+	bottom: auto !important;
+	width: auto !important;
+	height: auto !important;
+	z-index: 9990;
+	padding: 3px 10px;
+	border-radius: 999px;
+	border: 1px solid rgba(235, 198, 120, 0.78);
+	background: linear-gradient(180deg, rgba(66, 44, 24, 0.92), rgba(32, 20, 12, 0.94));
+	color: #f6e0aa;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 1px;
+	cursor: pointer;
+	box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 232, 173, 0.35);
+	transition: transform 0.15s ease, filter 0.15s ease;
+	user-select: none;
+}
+
+.shousha-fab:hover {
+	transform: translateY(-1px);
+	filter: brightness(1.12);
+}
+
+.shousha-mask {
+	position: fixed;
+	inset: 0;
+	z-index: 9995;
+	pointer-events: auto;
+	background: rgba(8, 6, 4, 0.62);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	box-sizing: border-box;
+	backdrop-filter: blur(3px);
+}
+
+.shousha-modal {
+	width: min(520px, 90%);
+	max-height: 86%;
+	overflow-y: auto;
+	border-radius: 12px;
+	border: 1px solid rgba(224, 184, 102, 0.72);
+	background: linear-gradient(180deg, rgba(44, 30, 20, 0.97), rgba(22, 15, 11, 0.98));
+	color: #f3e4c3;
+	box-shadow: 0 16px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 230, 170, 0.2);
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+	padding: 18px 20px 16px;
+	box-sizing: border-box;
+}
+
+.shousha-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	border-bottom: 1px solid rgba(224, 184, 102, 0.28);
+	padding-bottom: 10px;
+	margin-bottom: 14px;
+}
+
+.shousha-title {
+	font-size: 18px;
+	font-weight: 700;
+	color: #f7dc96;
+	letter-spacing: 1px;
+}
+
+.shousha-close {
+	background: transparent;
+	border: 1px solid rgba(224, 184, 102, 0.35);
+	color: #f3e4c3;
+	border-radius: 6px;
+	padding: 2px 10px;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.shousha-close:hover {
+	background: rgba(224, 184, 102, 0.16);
+}
+
+.shousha-section {
+	margin-bottom: 14px;
+}
+
+.shousha-section-title {
+	font-size: 13px;
+	font-weight: 700;
+	color: #e6c16d;
+	margin-bottom: 8px;
+}
+
+.shousha-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+	gap: 8px;
+}
+
+.shousha-btn {
+	border: 1px solid rgba(218, 176, 94, 0.45);
+	background: rgba(255, 214, 130, 0.08);
+	color: #f5e6c5;
+	border-radius: 8px;
+	padding: 8px 10px;
+	font-size: 13px;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease;
+	text-align: center;
+}
+
+.shousha-btn:hover {
+	background: rgba(255, 214, 130, 0.2);
+	border-color: rgba(242, 204, 118, 0.82);
+}
+
+.shousha-btn.is-active {
+	background: linear-gradient(180deg, rgba(196, 142, 48, 0.88), rgba(132, 88, 22, 0.92));
+	border-color: #ffe299;
+	color: #fff6de;
+	font-weight: 700;
+}
+
+.shousha-btn.is-primary {
+	background: linear-gradient(180deg, rgba(188, 62, 44, 0.94), rgba(126, 34, 22, 0.96));
+	border-color: rgba(255, 198, 128, 0.8);
+	color: #fff5e0;
+	font-weight: 700;
+}
+
+.shousha-pack-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.shousha-pack-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 10px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(224, 184, 102, 0.3);
+	font-size: 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.shousha-pack-item input {
+	accent-color: #d9a03a;
+	margin: 0;
+	cursor: pointer;
+}
+
+.shousha-hint {
+	font-size: 12px;
+	color: rgba(243, 228, 195, 0.72);
+	line-height: 1.5;
+	margin-top: 6px;
+}
+
+.shousha-footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: flex-end;
+	border-top: 1px solid rgba(224, 184, 102, 0.22);
+	padding-top: 12px;
+	margin-top: 6px;
+}
+
+.shousha-mvp-banner {
+	position: fixed;
+	left: 50%;
+	top: 14%;
+	transform: translateX(-50%);
+	z-index: 9985;
+	pointer-events: auto;
+	min-width: min(420px, 86%);
+	padding: 16px 24px 18px;
+	border-radius: 12px;
+	background-size: cover;
+	background-position: center;
+	background-color: rgba(26, 16, 12, 0.92);
+	border: 1px solid rgba(240, 198, 110, 0.72);
+	box-shadow: 0 12px 38px rgba(0, 0, 0, 0.68);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	animation: shousha-mvp-in 0.28s ease-out;
+}
+
+@keyframes shousha-mvp-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, -18px) scale(0.95);
+	}
+	to {
+		opacity: 1;
+		transform: translate(-50%, 0) scale(1);
+	}
+}
+
+.shousha-mvp-title-img {
+	height: 54px;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+.shousha-mvp-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	color: #ffe9b3;
+	font-size: 16px;
+	font-weight: 700;
+	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.shousha-mvp-badge {
+	height: 28px;
+	object-fit: contain;
+}
+
+.shousha-mvp-tip {
+	font-size: 11px;
+	color: rgba(255, 240, 200, 0.72);
+}
+
+/* 精简原生顶部栏（常态完全隐藏避免残影遮挡角标，悬停显示） */
+body.shousha-compact-topbar #system {
+	left: 52px !important;
+	right: 56px !important;
+	width: auto !important;
+}
+
+body.shousha-compact-topbar #system > div {
+	opacity: 0;
+	transition: opacity 0.18s ease;
+}
+
+body.shousha-compact-topbar #system:hover > div,
+body.shousha-compact-topbar #system > div:hover {
+	opacity: 1;
+	background-color: rgba(24, 16, 10, 0.78);
+	border-radius: 6px;
+}

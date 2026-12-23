@@ -1,0 +1,227 @@
+// shoushaChooseChar.js — 手杀原版选将界面增强模块（纯装饰与技能速览，不覆写任何模式选将逻辑）
+import { lib, get, ui } from 'noname';
+
+const EXT_NAME = '手杀原版UI';
+const CSS_ID = 'shousha-choose-style';
+
+function getExtBase() {
+	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
+}
+
+function loadChooseStylesheet() {
+	if (document.getElementById(CSS_ID)) return;
+	const link = document.createElement('link');
+	link.id = CSS_ID;
+	link.rel = 'stylesheet';
+	link.href = `${getExtBase()}src/shousha/shousha-choose.css?v=${Date.now()}`;
+	document.head.appendChild(link);
+}
+
+function playHoverSfx() {
+	try {
+		const vol = Number(lib.config?.volumn_audio ?? 8);
+		if (vol <= 0) return;
+		const audio = new Audio(`${getExtBase()}assets/lobby/audio/TinyButton.mp3`);
+		audio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.25));
+		audio.play().catch(() => {});
+	} catch {
+		// 忽略音效播放异常
+	}
+}
+
+function stripHtmlTags(raw) {
+	if (!raw || typeof raw !== 'string') return '';
+	const tmp = document.createElement('div');
+	tmp.innerHTML = raw;
+	return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+}
+
+function getCharacterSummary(charId) {
+	if (!charId || !lib.character?.[charId]) return null;
+	let info;
+	try {
+		info = get.character(charId);
+	} catch {
+		info = lib.character[charId];
+	}
+	if (!info) return null;
+	const name = lib.translate?.[charId] || charId;
+	const group = lib.translate?.[info[1]] || info[1] || '';
+	const hpVal = info[2];
+	const hpText = hpVal !== undefined && hpVal !== null ? `${hpVal} 血` : '';
+	const rawSkills = Array.isArray(info[3]) ? info[3] : [];
+	const skills = rawSkills.map(sid => ({
+		name: lib.translate?.[sid] || sid,
+		desc: stripHtmlTags(lib.translate?.[`${sid}_info`] || ''),
+	}));
+	return { charId, name, group, hpText, skills };
+}
+
+function renderSkillBar(barEl, charId) {
+	if (!barEl) return;
+	barEl.textContent = '';
+
+	const summary = getCharacterSummary(charId);
+	if (!summary) {
+		const empty = document.createElement('div');
+		empty.className = 'shousha-choose-skillbar-empty';
+		empty.textContent = '鼠标悬停或点击候选武将，查看技能详情';
+		barEl.appendChild(empty);
+		return;
+	}
+
+	const head = document.createElement('span');
+	head.className = 'shousha-choose-skillbar-head';
+	const meta = [summary.group, summary.hpText].filter(Boolean).join(' · ');
+	head.textContent = meta ? `${summary.name}（${meta}）` : summary.name;
+	barEl.appendChild(head);
+
+	if (summary.skills.length === 0) {
+		const noSk = document.createElement('span');
+		noSk.className = 'shousha-choose-skill-desc';
+		noSk.textContent = '白板武将（无技能）';
+		barEl.appendChild(noSk);
+		return;
+	}
+
+	for (const sk of summary.skills) {
+		const item = document.createElement('span');
+		item.className = 'shousha-choose-skill-item';
+
+		const skName = document.createElement('span');
+		skName.className = 'shousha-choose-skill-name';
+		skName.textContent = `【${sk.name}】`;
+
+		const skDesc = document.createElement('span');
+		skDesc.className = 'shousha-choose-skill-desc';
+		skDesc.textContent = sk.desc || '暂无技能描述';
+
+		item.append(skName, skDesc);
+		barEl.appendChild(item);
+	}
+}
+
+function isFreeChooseDialog(dialogEl) {
+	if (!dialogEl || !dialogEl.classList?.contains('dialog')) return false;
+	return Boolean(
+		dialogEl.classList.contains('scroll3') ||
+		dialogEl.querySelector('.pointerspan, .extension-OL-system, .searcher'),
+	);
+}
+
+function isChooseCharDialog(dialogEl, arenaEl) {
+	if (!dialogEl || !dialogEl.classList?.contains('dialog')) return false;
+	if (isFreeChooseDialog(dialogEl)) return true;
+	const buttons = dialogEl.querySelectorAll('.button.character');
+	if (buttons.length < 2) return false;
+	if (arenaEl.classList.contains('choose-character')) return true;
+	const caption = dialogEl.querySelector('.caption');
+	const txt = (caption?.textContent || '').trim();
+	return /选择(角色|武将|主公|副将|将领)/.test(txt);
+}
+
+function enhanceDialog(dialogEl, arenaEl) {
+	if (!isChooseCharDialog(dialogEl, arenaEl)) return;
+
+	const isFree = isFreeChooseDialog(dialogEl);
+	const buttons = dialogEl.querySelectorAll('.button.character');
+	if (isFree) {
+		dialogEl.classList.remove('shousha-choose-dialog', 'is-compact');
+		dialogEl.classList.add('shousha-freechoose-dialog');
+		const oldTimer = dialogEl.querySelector(':scope > .shousha-choose-timer');
+		if (oldTimer) oldTimer.remove();
+	} else {
+		dialogEl.classList.remove('shousha-freechoose-dialog');
+		dialogEl.classList.add('shousha-choose-dialog');
+		dialogEl.classList.toggle('is-compact', buttons.length >= 7);
+	}
+
+	if (dialogEl.dataset.shoushaChooseEnhanced === '1') {
+		return;
+	}
+	dialogEl.dataset.shoushaChooseEnhanced = '1';
+
+	// 1. 装饰性倒计时进度条（仅普通选将显示，自由选将不显示）
+	if (!isFree) {
+		const timer = document.createElement('div');
+		timer.className = 'shousha-choose-timer';
+		const fill = document.createElement('div');
+		fill.className = 'shousha-choose-timer-fill';
+		timer.appendChild(fill);
+		dialogEl.appendChild(timer);
+	}
+
+	// 2. 实时技能速览栏
+	const skillBar = document.createElement('div');
+	skillBar.className = 'shousha-choose-skillbar';
+	dialogEl.appendChild(skillBar);
+
+	const firstCharId = buttons[0]?.dataset?.charId || buttons[0]?.link || '';
+	renderSkillBar(skillBar, firstCharId);
+
+	// 3. 事件委托：悬停 / 点击 / 点击「切换」后同步更新技能速览
+	const resolveCharFromEvent = ev => {
+		const btn = ev.target?.closest?.('.button.character');
+		if (!btn || !dialogEl.contains(btn)) return null;
+		return btn.dataset?.charId || btn.link || null;
+	};
+
+	dialogEl.addEventListener('mouseover', ev => {
+		const cid = resolveCharFromEvent(ev);
+		if (cid) renderSkillBar(skillBar, cid);
+	});
+
+	dialogEl.addEventListener('click', ev => {
+		const target = ev.target;
+		if (target?.classList?.contains?.('replaceButton')) {
+			playHoverSfx();
+			setTimeout(() => {
+				const btn = target.closest?.('.button.character');
+				const cid = btn?.dataset?.charId || btn?.link || null;
+				if (cid) renderSkillBar(skillBar, cid);
+			}, 20);
+			return;
+		}
+		const cid = resolveCharFromEvent(ev);
+		if (cid) {
+			playHoverSfx();
+			renderSkillBar(skillBar, cid);
+		}
+	});
+}
+
+function scanArena() {
+	const arenaEl = ui?.arena || document.getElementById('arena');
+	if (!arenaEl) return;
+	const dialogs = arenaEl.querySelectorAll(':scope > .dialog');
+	for (const d of dialogs) {
+		enhanceDialog(d, arenaEl);
+	}
+}
+
+export function initShoushaChooseChar() {
+	loadChooseStylesheet();
+
+	const tryAttach = () => {
+		const arenaEl = ui?.arena || document.getElementById('arena');
+		if (!arenaEl) {
+			setTimeout(tryAttach, 200);
+			return;
+		}
+		if (arenaEl.dataset.shoushaChooseObserver === '1') return;
+		arenaEl.dataset.shoushaChooseObserver = '1';
+
+		const observer = new MutationObserver(() => {
+			scanArena();
+		});
+		observer.observe(arenaEl, {
+			childList: true,
+			subtree: false,
+			attributes: true,
+			attributeFilter: ['class'],
+		});
+		scanArena();
+	};
+
+	tryAttach();
+}

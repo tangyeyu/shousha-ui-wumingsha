@@ -1,0 +1,1650 @@
+// shoushaGallery.js — 手杀原版UI「武将图鉴 & 皮肤典藏」全屏模块
+// 支持在大厅启动页与对局中查看全部 26 官方包 + 扩展包武将、内置于 assets/skins/ 的 728 张皮肤、技能详情与一键换肤
+import { lib, game } from 'noname';
+
+const EXT_NAME = '手杀原版UI';
+const HOST_ID = 'shousha-gallery-host';
+const CHARS_PER_PAGE = 48;
+const SKINS_PER_PAGE = 40;
+
+function buildSkinRelPath(charId, file) {
+	return `extension/${EXT_NAME}/assets/skins/${charId}/${file}`;
+}
+
+const SHOUSHA_CORE_PACKS = new Set([
+	'standard', 'shenhua', 'extra', 'yijiang', 'refresh', 'sp',
+	'sp2', 'newjiang', 'mobile', 'shiji', 'sb', 'bingshi',
+]);
+
+const ALL_OFFICIAL_PACKS = new Set([
+	...SHOUSHA_CORE_PACKS,
+	'onlyOL', 'yingbian', 'clan', 'huicui', 'xianding', 'tw',
+	'collab', 'old', 'offline', 'jsrg', 'diy', 'key', 'sixiang',
+	'sxrm', 'gujian', 'gwent', 'hearth', 'mtg', 'ow', 'swd',
+	'xianjian', 'yxs', 'ddd', 'jiange', 'xiake', 'zhuogui', 'rank',
+]);
+
+const PACK_FALLBACK_NAMES = {
+	standard: '标准',
+	shenhua: '神话再临',
+	extra: '经典神将',
+	yijiang: '一将成名',
+	refresh: '界限突破',
+	sp: '璀璨星河',
+	sp2: '系列专属',
+	newjiang: '新一将成名',
+	onlyOL: 'OL专属',
+	yingbian: '文德武备',
+	clan: '门阀士族',
+	huicui: '群英荟萃',
+	xianding: '限定专属',
+	mobile: '移动版',
+	shiji: '始计篇',
+	sb: '谋攻篇',
+	bingshi: '兵势篇',
+	tw: '外服武将',
+	collab: '联动卡',
+	old: '怀旧',
+	offline: '线下武将',
+	jsrg: '江山如故',
+	sxrm: '蚀心入魔',
+	sixiang: '四象封印',
+	diy: 'DIY',
+	key: 'Key',
+	tiandiguiyi: '天地归一',
+	xingluochengjin: '星落成烬',
+};
+
+const GROUP_FILTERS = [
+	{ id: 'all', label: '全部' },
+	{ id: 'wei', label: '魏' },
+	{ id: 'shu', label: '蜀' },
+	{ id: 'wu', label: '吴' },
+	{ id: 'qun', label: '群' },
+	{ id: 'shen', label: '神' },
+	{ id: 'jin', label: '晋' },
+	{ id: 'other', label: '其他' },
+];
+
+const GROUP_COLORS = {
+	wei: { label: '魏', bg: 'linear-gradient(180deg,#2c6aa0,#163858)', border: '#6db2ec' },
+	shu: { label: '蜀', bg: 'linear-gradient(180deg,#a6302a,#5a1714)', border: '#f08274' },
+	wu: { label: '吴', bg: 'linear-gradient(180deg,#2a7e3a,#164520)', border: '#7be088' },
+	qun: { label: '群', bg: 'linear-gradient(180deg,#8d8258,#4b442d)', border: '#ded095' },
+	shen: { label: '神', bg: 'linear-gradient(180deg,#9c7b20,#4e3c0e)', border: '#ffe07a' },
+	jin: { label: '晋', bg: 'linear-gradient(180deg,#703d8f,#3a1d4c)', border: '#cf9cf0' },
+	ye: { label: '野', bg: 'linear-gradient(180deg,#644c7a,#332541)', border: '#bda2d8' },
+	key: { label: 'Key', bg: 'linear-gradient(180deg,#6e659d,#383254)', border: '#c1b8ec' },
+};
+
+const SEX_LABELS = {
+	male: '男',
+	female: '女',
+	double: '双性',
+	none: '无',
+};
+
+let skinsIndexPromise = null;
+let keydownBound = null;
+let galleryInstance = null;
+
+function getExtBase() {
+	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
+}
+
+function getAssetBase() {
+	return lib.assetURL || '';
+}
+
+function loadSkinsIndex() {
+	if (!skinsIndexPromise) {
+		skinsIndexPromise = fetch(`${getExtBase()}assets/skins-index.json`)
+			.then(res => (res.ok ? res.json() : {}))
+			.catch(() => ({}));
+	}
+	return skinsIndexPromise;
+}
+
+function stripHtml(raw) {
+	if (!raw || typeof raw !== 'string') return '';
+	const div = document.createElement('div');
+	div.innerHTML = raw;
+	return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim();
+}
+
+function parseHpText(rawInfo) {
+	if (!rawInfo) return '';
+	if (typeof rawInfo === 'object' && !Array.isArray(rawInfo)) {
+		const hp = rawInfo.hp;
+		const maxHp = rawInfo.maxHp ?? hp;
+		const hujia = rawInfo.hujia || 0;
+		if (hp === undefined || hp === null) return '';
+		let text = hp === maxHp ? `${hp}` : `${hp}/${maxHp}`;
+		if (hujia > 0) text += `(+${hujia})`;
+		return text;
+	}
+	if (Array.isArray(rawInfo) && rawInfo[2] !== undefined && rawInfo[2] !== null) {
+		return String(rawInfo[2]);
+	}
+	return '';
+}
+
+function resolveDefaultPortrait(charId, info, assetBase) {
+	const tags = Array.isArray(info?.trashBin)
+		? info.trashBin
+		: (Array.isArray(info) && Array.isArray(info[4]) ? info[4] : []);
+
+	if (typeof info?.img === 'string' && info.img) {
+		if (info.img.startsWith('ext:')) {
+			return `${assetBase}extension/${info.img.slice(4)}`;
+		}
+		if (/^(https?:|data:|blob:)/.test(info.img)) return info.img;
+		return `${assetBase}${info.img.replace(/^\//, '')}`;
+	}
+
+	for (const tag of tags) {
+		if (typeof tag !== 'string') continue;
+		if (tag.startsWith('ext:')) {
+			return `${assetBase}extension/${tag.slice(4)}`;
+		}
+		if (tag.startsWith('img:')) {
+			const val = tag.slice(4);
+			if (val.startsWith('ext:')) return `${assetBase}extension/${val.slice(4)}`;
+			return `${assetBase}${val.replace(/^\//, '')}`;
+		}
+		if (tag.startsWith('character:')) {
+			return `${assetBase}image/character/${tag.slice(10)}.jpg`;
+		}
+	}
+
+	return `${assetBase}image/character/${charId}.jpg`;
+}
+
+function parseCharacterEntry(charId, raw, packId, translateMap, introMap, titleMap, skinFiles, assetBase) {
+	const isObj = raw && typeof raw === 'object' && !Array.isArray(raw);
+	const isArr = Array.isArray(raw);
+	const tags = isObj ? (Array.isArray(raw.trashBin) ? raw.trashBin : []) : (isArr && Array.isArray(raw[4]) ? raw[4] : []);
+
+	const isUnseen = Boolean((isObj && raw.isUnseen) || tags.includes('unseen'));
+	const isMinskin = Boolean((isObj && raw.isMinskin) || tags.includes('minskin'));
+	if (isUnseen || isMinskin) return null;
+
+	const sex = isObj ? (raw.sex || 'male') : (isArr ? (raw[0] || 'male') : 'male');
+	const group = isObj ? (raw.group || 'qun') : (isArr ? (raw[1] || 'qun') : 'qun');
+	const skillsRaw = isObj ? (Array.isArray(raw.skills) ? raw.skills : []) : (isArr && Array.isArray(raw[3]) ? raw[3] : []);
+	const name = translateMap[charId] || lib.translate?.[charId] || charId;
+	const hpText = parseHpText(raw);
+	const defaultImg = resolveDefaultPortrait(charId, raw, assetBase);
+	const fallbackImg = `${assetBase}image/character/default_silhouette_${sex === 'female' ? 'female' : 'male'}.jpg`;
+
+	const skills = skillsRaw.map(sid => ({
+		id: sid,
+		name: translateMap[sid] || lib.translate?.[sid] || sid,
+		desc: stripHtml(translateMap[`${sid}_info`] || lib.translate?.[`${sid}_info`] || ''),
+	}));
+
+	const intro = stripHtml(introMap[charId] || lib.characterIntro?.[charId] || '');
+	const title = stripHtml(titleMap[charId] || lib.characterTitle?.[charId] || '').replace(/^#\s*/, '');
+
+	const skins = (skinFiles || []).map(file => {
+		const skinName = file.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+		const relPath = buildSkinRelPath(charId, file);
+		return {
+			name: skinName,
+			file,
+			relPath,
+			url: `${assetBase}${relPath}`,
+		};
+	});
+
+	return {
+		id: charId,
+		name,
+		title,
+		sex,
+		group,
+		hpText,
+		packId,
+		skills,
+		intro,
+		defaultImg,
+		fallbackImg,
+		skins,
+		searchText: `${charId} ${name} ${skills.map(s => `${s.id} ${s.name}`).join(' ')} ${skins.map(s => s.name).join(' ')}`.toLowerCase(),
+	};
+}
+
+function getPackDisplayName(packId, translateMap) {
+	return (
+		translateMap[`${packId}_character_config`] ||
+		translateMap[packId] ||
+		lib.translate?.[`${packId}_character_config`] ||
+		lib.translate?.[packId] ||
+		PACK_FALLBACK_NAMES[packId] ||
+		packId
+	);
+}
+
+function getPackSortWeight(packId) {
+	if (SHOUSHA_CORE_PACKS.has(packId)) return 0;
+	if (!ALL_OFFICIAL_PACKS.has(packId)) return 1;
+	return 2;
+}
+
+function collectCatalog(skinsIndex) {
+	const assetBase = getAssetBase();
+	const translateMap = { ...(lib.translate || {}) };
+	const introMap = { ...(lib.characterIntro || {}) };
+	const titleMap = { ...(lib.characterTitle || {}) };
+	const packCharsMap = new Map();
+	const packNamesMap = new Map();
+
+	const ingestPack = (packId, packObj) => {
+		if (!packId || !packObj || typeof packObj !== 'object') return;
+		if (packObj.translate && typeof packObj.translate === 'object') {
+			for (const [k, v] of Object.entries(packObj.translate)) {
+				if (translateMap[k] === undefined) translateMap[k] = v;
+			}
+		}
+		if (packObj.characterIntro && typeof packObj.characterIntro === 'object') {
+			for (const [k, v] of Object.entries(packObj.characterIntro)) {
+				if (introMap[k] === undefined) introMap[k] = v;
+			}
+		}
+		if (packObj.characterTitle && typeof packObj.characterTitle === 'object') {
+			for (const [k, v] of Object.entries(packObj.characterTitle)) {
+				if (titleMap[k] === undefined) titleMap[k] = v;
+			}
+		}
+		const charDict = packObj.character;
+		if (!charDict || typeof charDict !== 'object') return;
+		if (!packCharsMap.has(packId)) packCharsMap.set(packId, new Map());
+		const bucket = packCharsMap.get(packId);
+		for (const [cid, cdata] of Object.entries(charDict)) {
+			if (!bucket.has(cid)) bucket.set(cid, cdata);
+		}
+		packNamesMap.set(packId, getPackDisplayName(packId, translateMap));
+	};
+
+	// 1. 大厅启动页阶段：lib.imported.character 已含全部官方包
+	if (lib.imported?.character && typeof lib.imported.character === 'object') {
+		for (const [packId, packObj] of Object.entries(lib.imported.character)) {
+			ingestPack(packId, packObj);
+		}
+	}
+
+	// 2. 进局后运行时武将包（含扩展包）
+	if (lib.characterPack && typeof lib.characterPack === 'object') {
+		for (const [packId, charDict] of Object.entries(lib.characterPack)) {
+			ingestPack(packId, { character: charDict });
+		}
+	}
+
+	const charById = new Map();
+	const packs = [];
+
+	const sortedPackIds = [...packCharsMap.keys()].sort((a, b) => {
+		const wa = getPackSortWeight(a);
+		const wb = getPackSortWeight(b);
+		if (wa !== wb) return wa - wb;
+		return (packNamesMap.get(a) || a).localeCompare(packNamesMap.get(b) || b, 'zh-CN');
+	});
+
+	for (const packId of sortedPackIds) {
+		const bucket = packCharsMap.get(packId);
+		const ids = [];
+		for (const [cid, raw] of bucket.entries()) {
+			if (charById.has(cid)) {
+				ids.push(cid);
+				continue;
+			}
+			const entry = parseCharacterEntry(
+				cid,
+				raw,
+				packId,
+				translateMap,
+				introMap,
+				titleMap,
+				skinsIndex[cid] || [],
+				assetBase,
+			);
+			if (!entry) continue;
+			charById.set(cid, entry);
+			ids.push(cid);
+		}
+		if (ids.length > 0) {
+			packs.push({
+				id: packId,
+				name: packNamesMap.get(packId) || getPackDisplayName(packId, translateMap),
+				count: ids.length,
+				isThirdParty: !ALL_OFFICIAL_PACKS.has(packId),
+			});
+		}
+	}
+
+	// 3. 兜底收录 lib.character 中未被上述包归类的武将（如扩展直接写入）
+	if (lib.character && typeof lib.character === 'object') {
+		const extraIds = [];
+		for (const [cid, raw] of Object.entries(lib.character)) {
+			if (charById.has(cid)) continue;
+			const entry = parseCharacterEntry(
+				cid,
+				raw,
+				'extra_ext',
+				translateMap,
+				introMap,
+				titleMap,
+				skinsIndex[cid] || [],
+				assetBase,
+			);
+			if (!entry) continue;
+			charById.set(cid, entry);
+			extraIds.push(cid);
+		}
+		if (extraIds.length > 0) {
+			packs.push({
+				id: 'extra_ext',
+				name: '其他扩展',
+				count: extraIds.length,
+				isThirdParty: true,
+			});
+		}
+	}
+
+	const characters = [...charById.values()];
+	const allSkins = [];
+
+	// 4. 收集全部皮肤（包括包未开启但本地已迁移的皮肤图）
+	for (const [cid, files] of Object.entries(skinsIndex || {})) {
+		const owner = charById.get(cid);
+		const charName = owner?.name || translateMap[cid] || cid;
+		const group = owner?.group || 'unknown';
+		const packId = owner?.packId || 'unpacked_skin';
+		for (const file of files) {
+			const skinName = file.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+			const relPath = buildSkinRelPath(cid, file);
+			allSkins.push({
+				charId: cid,
+				charName,
+				group,
+				packId,
+				skinName,
+				file,
+				relPath,
+				url: `${assetBase}${relPath}`,
+				searchText: `${cid} ${charName} ${skinName}`.toLowerCase(),
+			});
+		}
+	}
+
+	return { characters, charById, packs, allSkins };
+}
+
+function getEquippedSkin(charId) {
+	const rec = lib.config?.skin?.[charId];
+	if (Array.isArray(rec) && rec[1]) {
+		return { name: rec[0] || '', relPath: rec[1] };
+	}
+	return null;
+}
+
+function isFavourite(charId) {
+	return Array.isArray(lib.config?.favouriteCharacter) && lib.config.favouriteCharacter.includes(charId);
+}
+
+function saveEquippedSkin(charId, skinObj) {
+	if (!lib.config) return;
+	if (!lib.config.skin || typeof lib.config.skin !== 'object') {
+		lib.config.skin = {};
+	}
+	if (skinObj) {
+		lib.config.skin[charId] = [skinObj.name, skinObj.relPath];
+	} else {
+		delete lib.config.skin[charId];
+	}
+	if (game && typeof game.saveConfig === 'function') {
+		game.saveConfig('skin', lib.config.skin);
+	}
+}
+
+function toggleFavourite(charId) {
+	if (!lib.config) return false;
+	if (!Array.isArray(lib.config.favouriteCharacter)) {
+		lib.config.favouriteCharacter = [];
+	}
+	const list = lib.config.favouriteCharacter;
+	const idx = list.indexOf(charId);
+	let nextFav;
+	if (idx >= 0) {
+		list.splice(idx, 1);
+		nextFav = false;
+	} else {
+		list.push(charId);
+		nextFav = true;
+	}
+	if (game && typeof game.saveConfig === 'function') {
+		game.saveConfig('favouriteCharacter', list);
+	}
+	return nextFav;
+}
+
+function matchGroup(groupVal, filterId) {
+	if (filterId === 'all') return true;
+	if (filterId === 'other') {
+		return !['wei', 'shu', 'wu', 'qun', 'shen', 'jin'].includes(groupVal);
+	}
+	return groupVal === filterId;
+}
+
+function bindAdaptiveImgPosition(imgEl) {
+	const applyPos = () => {
+		if (imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+			const ratio = imgEl.naturalHeight / imgEl.naturalWidth;
+			imgEl.style.objectPosition = ratio >= 1.62 ? 'center bottom' : 'center top';
+		}
+	};
+	if (imgEl.complete) applyPos();
+	else imgEl.addEventListener('load', applyPos, { once: true });
+}
+
+function buildStyles() {
+	return `
+:host {
+	all: initial;
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+	color: #f3e4c3;
+}
+*, *::before, *::after { box-sizing: border-box; }
+.sg-backdrop {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	background:
+		radial-gradient(ellipse at 50% 0%, rgba(92, 62, 26, 0.38), rgba(16, 11, 8, 0.96) 62%),
+		linear-gradient(180deg, #1b130d 0%, #100b08 100%);
+	color: #f3e4c3;
+	overflow: hidden;
+	user-select: none;
+}
+.sg-topbar {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	padding: 10px 16px;
+	background: linear-gradient(180deg, rgba(44, 30, 18, 0.96), rgba(26, 18, 12, 0.94));
+	border-bottom: 1.5px solid rgba(226, 184, 96, 0.55);
+	box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+	z-index: 2;
+}
+.sg-tabs {
+	display: flex;
+	gap: 6px;
+}
+.sg-tab {
+	padding: 6px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(226, 184, 96, 0.42);
+	background: rgba(255, 214, 130, 0.08);
+	color: #e8d4ab;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background 0.14s ease, border-color 0.14s ease;
+	white-space: nowrap;
+}
+.sg-tab:hover { background: rgba(255, 214, 130, 0.2); }
+.sg-tab.is-active {
+	background: linear-gradient(180deg, #c98f32, #835416);
+	border-color: #ffe399;
+	color: #fff8e2;
+	box-shadow: 0 0 12px rgba(242, 186, 72, 0.35);
+}
+.sg-groups {
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+.sg-chip {
+	padding: 4px 9px;
+	border-radius: 6px;
+	border: 1px solid rgba(218, 178, 96, 0.34);
+	background: rgba(255, 255, 255, 0.05);
+	color: #e9d7b1;
+	font-size: 12px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sg-chip:hover { background: rgba(255, 214, 130, 0.16); }
+.sg-chip.is-active {
+	background: rgba(206, 148, 48, 0.85);
+	border-color: #ffe49c;
+	color: #fff7e0;
+	font-weight: 700;
+}
+.sg-search {
+	flex: 1 1 140px;
+	min-width: 120px;
+	max-width: 240px;
+	padding: 5px 10px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.5);
+	background: rgba(14, 10, 7, 0.9);
+	color: #fff2d1;
+	font-size: 12.5px;
+	outline: none;
+}
+.sg-search:focus { border-color: #ffe299; }
+.sg-toggles {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: 12px;
+	color: #e6d1a4;
+}
+.sg-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sg-toggle input { accent-color: #d9a03a; margin: 0; cursor: pointer; }
+.sg-close-btn {
+	margin-left: auto;
+	padding: 6px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(242, 198, 112, 0.68);
+	background: linear-gradient(180deg, rgba(146, 48, 34, 0.9), rgba(92, 26, 18, 0.95));
+	color: #fff4da;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.sg-close-btn:hover { filter: brightness(1.14); }
+.sg-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	overflow: hidden;
+}
+.sg-sidebar {
+	flex: 0 0 166px;
+	overflow-y: auto;
+	padding: 10px 8px;
+	background: rgba(18, 12, 8, 0.86);
+	border-right: 1px solid rgba(226, 184, 96, 0.28);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.sg-sidebar.is-hidden { display: none; }
+.sg-pack-btn {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	width: 100%;
+	padding: 6px 9px;
+	border-radius: 6px;
+	border: 1px solid transparent;
+	background: transparent;
+	color: #e6d4ad;
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+}
+.sg-pack-btn:hover { background: rgba(255, 214, 130, 0.1); }
+.sg-pack-btn.is-active {
+	background: linear-gradient(90deg, rgba(198, 142, 46, 0.35), rgba(198, 142, 46, 0.1));
+	border-color: rgba(242, 202, 112, 0.72);
+	color: #fff3d1;
+	font-weight: 700;
+}
+.sg-pack-btn.is-third .sg-pack-name { color: #ffd479; }
+.sg-pack-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.sg-pack-count {
+	flex: 0 0 auto;
+	font-size: 11px;
+	color: rgba(243, 228, 195, 0.65);
+}
+.sg-main {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.sg-grid-scroll {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 14px 16px;
+}
+.sg-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+	gap: 12px;
+}
+.sg-grid.is-skins {
+	grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+}
+.sg-card {
+	position: relative;
+	border-radius: 9px;
+	border: 1.5px solid rgba(212, 172, 92, 0.45);
+	background: #231811;
+	overflow: hidden;
+	cursor: pointer;
+	transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+	box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55);
+}
+.sg-card:hover {
+	transform: translateY(-4px) scale(1.02);
+	border-color: #ffe299;
+	box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72), 0 0 14px rgba(245, 196, 86, 0.35);
+}
+.sg-card-art {
+	position: relative;
+	width: 100%;
+	aspect-ratio: 3 / 4;
+	background: radial-gradient(ellipse at 50% 40%, #3a2a1e, #1a120c);
+	overflow: hidden;
+}
+.sg-card-art img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center top;
+	display: block;
+}
+.sg-badge-group {
+	position: absolute;
+	top: 5px;
+	left: 5px;
+	padding: 1px 5px;
+	border-radius: 4px;
+	font-size: 10.5px;
+	font-weight: 700;
+	color: #fff8e8;
+	border: 1px solid rgba(255, 255, 255, 0.35);
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.sg-badges-right {
+	position: absolute;
+	top: 5px;
+	right: 5px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+}
+.sg-badge-skin {
+	padding: 1px 5px;
+	border-radius: 4px;
+	font-size: 10px;
+	font-weight: 700;
+	background: rgba(178, 122, 24, 0.92);
+	border: 1px solid #ffe08a;
+	color: #fff7dc;
+}
+.sg-badge-equipped {
+	padding: 1px 5px;
+	border-radius: 4px;
+	font-size: 10px;
+	font-weight: 700;
+	background: rgba(34, 126, 62, 0.94);
+	border: 1px solid #8ef5a8;
+	color: #ebfff0;
+}
+.sg-badge-fav {
+	padding: 0 4px;
+	border-radius: 4px;
+	font-size: 12px;
+	background: rgba(20, 14, 10, 0.8);
+	color: #ffd85c;
+	line-height: 1.2;
+}
+.sg-card-foot {
+	padding: 6px 7px;
+	background: linear-gradient(180deg, rgba(32, 22, 14, 0.95), rgba(18, 12, 8, 0.98));
+	border-top: 1px solid rgba(212, 172, 92, 0.25);
+}
+.sg-card-title {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #f9e4b2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sg-card-sub {
+	font-size: 10.5px;
+	color: rgba(235, 214, 172, 0.72);
+	margin-top: 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sg-empty {
+	padding: 48px 16px;
+	text-align: center;
+	color: rgba(235, 214, 172, 0.72);
+	font-size: 14px;
+}
+.sg-pager {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 8px 16px;
+	background: rgba(22, 15, 10, 0.94);
+	border-top: 1px solid rgba(226, 184, 96, 0.28);
+	font-size: 12px;
+	color: #e6d1a4;
+}
+.sg-page-btn {
+	padding: 4px 10px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.42);
+	background: rgba(255, 214, 130, 0.08);
+	color: #f5e2b8;
+	font-size: 12px;
+	cursor: pointer;
+}
+.sg-page-btn:disabled { opacity: 0.4; cursor: default; }
+.sg-page-btn:not(:disabled):hover { background: rgba(255, 214, 130, 0.22); }
+.sg-detail-mask {
+	position: fixed;
+	inset: 0;
+	background: rgba(6, 4, 2, 0.78);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 18px;
+	z-index: 10;
+}
+.sg-detail-modal {
+	width: min(820px, 94%);
+	max-height: 90%;
+	display: flex;
+	flex-direction: column;
+	border-radius: 12px;
+	border: 1.5px solid rgba(238, 198, 108, 0.78);
+	background: linear-gradient(180deg, rgba(40, 27, 17, 0.98), rgba(18, 12, 8, 0.99));
+	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+	overflow: hidden;
+}
+.sg-detail-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	gap: 16px;
+	padding: 16px;
+	overflow: hidden;
+}
+.sg-detail-left {
+	flex: 0 0 250px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+}
+.sg-preview-box {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 220px;
+	border-radius: 10px;
+	border: 1.5px solid rgba(226, 184, 96, 0.55);
+	background: radial-gradient(circle at 50% 42%, rgba(212, 162, 72, 0.22), rgba(18, 12, 8, 0.96) 72%);
+	overflow: hidden;
+}
+.sg-preview-box img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center top;
+	display: block;
+}
+.sg-preview-label {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	padding: 6px 8px;
+	background: linear-gradient(180deg, transparent, rgba(12, 8, 5, 0.92));
+	color: #ffe8ad;
+	font-size: 12px;
+	font-weight: 700;
+	text-align: center;
+}
+.sg-thumbs {
+	flex: 0 0 auto;
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 4px;
+}
+.sg-thumb {
+	flex: 0 0 54px;
+	height: 70px;
+	border-radius: 6px;
+	border: 1.5px solid rgba(212, 172, 92, 0.36);
+	background: #1a120c;
+	overflow: hidden;
+	cursor: pointer;
+	position: relative;
+}
+.sg-thumb img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+.sg-thumb.is-active {
+	border-color: #ffe28a;
+	box-shadow: 0 0 10px rgba(255, 206, 86, 0.65);
+}
+.sg-thumb-lbl {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	font-size: 9px;
+	background: rgba(0, 0, 0, 0.72);
+	color: #fff2cf;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sg-detail-right {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-y: auto;
+	padding-right: 4px;
+}
+.sg-detail-head {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	flex-wrap: wrap;
+	border-bottom: 1px solid rgba(226, 184, 96, 0.25);
+	padding-bottom: 8px;
+}
+.sg-detail-name {
+	font-size: 22px;
+	font-weight: 700;
+	color: #ffe6a3;
+}
+.sg-detail-title {
+	font-size: 12.5px;
+	color: #d6b268;
+}
+.sg-detail-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 10px 0 12px;
+}
+.sg-meta-tag {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: rgba(255, 214, 130, 0.1);
+	border: 1px solid rgba(226, 184, 96, 0.34);
+	font-size: 11.5px;
+	color: #f0ddb0;
+}
+.sg-skill-card {
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(16, 11, 7, 0.78);
+	border: 1px solid rgba(212, 172, 92, 0.28);
+	margin-bottom: 8px;
+}
+.sg-skill-name {
+	font-size: 13px;
+	font-weight: 700;
+	color: #ffd36b;
+	margin-bottom: 3px;
+}
+.sg-skill-desc {
+	font-size: 12px;
+	line-height: 1.55;
+	color: rgba(244, 232, 204, 0.92);
+}
+.sg-intro {
+	margin-top: 10px;
+	padding-top: 8px;
+	border-top: 1px dashed rgba(226, 184, 96, 0.22);
+	font-size: 11.5px;
+	line-height: 1.55;
+	color: rgba(224, 206, 170, 0.78);
+}
+.sg-detail-foot {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 10px 16px;
+	background: rgba(22, 15, 10, 0.95);
+	border-top: 1px solid rgba(226, 184, 96, 0.28);
+}
+.sg-btn {
+	padding: 7px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(226, 184, 96, 0.48);
+	background: rgba(255, 214, 130, 0.1);
+	color: #f6e4bc;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+}
+.sg-btn:hover { background: rgba(255, 214, 130, 0.22); }
+.sg-btn.is-primary {
+	background: linear-gradient(180deg, #c98f32, #835416);
+	border-color: #ffe399;
+	color: #fff8e2;
+}
+.sg-btn.is-fav {
+	background: linear-gradient(180deg, #9d6820, #5b380c);
+	border-color: #ffd85c;
+	color: #ffe99e;
+}
+.sg-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 58px;
+	transform: translateX(-50%);
+	padding: 7px 18px;
+	border-radius: 999px;
+	border: 1px solid rgba(255, 224, 138, 0.8);
+	background: rgba(34, 22, 12, 0.95);
+	color: #ffeab3;
+	font-size: 12.5px;
+	font-weight: 700;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
+	z-index: 20;
+	pointer-events: none;
+}
+`;
+}
+
+function showToast(shadow, text) {
+	const old = shadow.getElementById('sg-toast');
+	if (old) old.remove();
+	const toast = document.createElement('div');
+	toast.id = 'sg-toast';
+	toast.className = 'sg-toast';
+	toast.textContent = text;
+	shadow.appendChild(toast);
+	setTimeout(() => {
+		if (toast.parentNode) toast.remove();
+	}, 2200);
+}
+
+export function isShoushaGalleryOpen() {
+	return Boolean(document.getElementById(HOST_ID));
+}
+
+export function closeShoushaGallery() {
+	const host = document.getElementById(HOST_ID);
+	if (host) host.remove();
+	if (keydownBound) {
+		window.removeEventListener('keydown', keydownBound, true);
+		keydownBound = null;
+	}
+	galleryInstance = null;
+}
+
+export async function openShoushaGallery({ mode = 'characters', initialCharId = null } = {}) {
+	if (galleryInstance) {
+		galleryInstance.setMode(mode, initialCharId);
+		return;
+	}
+
+	const host = document.createElement('div');
+	host.id = HOST_ID;
+	host.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:10002;pointer-events:auto;';
+	const shadow = host.attachShadow({ mode: 'open' });
+	const styleEl = document.createElement('style');
+	styleEl.textContent = buildStyles();
+	shadow.appendChild(styleEl);
+
+	const backdrop = document.createElement('div');
+	backdrop.className = 'sg-backdrop';
+	shadow.appendChild(backdrop);
+
+	const loadingEl = document.createElement('div');
+	loadingEl.className = 'sg-empty';
+	loadingEl.textContent = '正在读取武将图鉴与皮肤索引...';
+	backdrop.appendChild(loadingEl);
+	document.body.appendChild(host);
+
+	const skinsIndex = await loadSkinsIndex();
+	if (!document.getElementById(HOST_ID)) return;
+
+	const catalog = collectCatalog(skinsIndex);
+	backdrop.textContent = '';
+
+	const state = {
+		mode: mode === 'skins' ? 'skins' : 'characters',
+		group: 'all',
+		packId: 'all',
+		search: '',
+		onlyWithSkin: false,
+		onlyFav: false,
+		onlyEquipped: false,
+		page: 1,
+		detailOpen: false,
+	};
+
+	// ---- 顶栏 ----
+	const topbar = document.createElement('div');
+	topbar.className = 'sg-topbar';
+
+	const tabs = document.createElement('div');
+	tabs.className = 'sg-tabs';
+	const tabChar = document.createElement('button');
+	tabChar.className = 'sg-tab';
+	tabChar.textContent = `武将图鉴（${catalog.characters.length}）`;
+	const tabSkin = document.createElement('button');
+	tabSkin.className = 'sg-tab';
+	tabSkin.textContent = `皮肤典藏（${catalog.allSkins.length}）`;
+	tabs.append(tabChar, tabSkin);
+
+	const groupsBox = document.createElement('div');
+	groupsBox.className = 'sg-groups';
+	const groupBtns = new Map();
+	for (const gf of GROUP_FILTERS) {
+		const b = document.createElement('button');
+		b.className = 'sg-chip';
+		b.textContent = gf.label;
+		b.addEventListener('click', () => {
+			state.group = gf.id;
+			state.page = 1;
+			renderAll();
+		});
+		groupBtns.set(gf.id, b);
+		groupsBox.appendChild(b);
+	}
+
+	const searchInput = document.createElement('input');
+	searchInput.type = 'text';
+	searchInput.className = 'sg-search';
+	searchInput.placeholder = '搜索武将 / 技能 / 皮肤...';
+	searchInput.addEventListener('keydown', ev => {
+		ev.stopPropagation();
+		if (ev.key === 'Escape') closeShoushaGallery();
+	});
+	searchInput.addEventListener('mousedown', ev => ev.stopPropagation());
+	searchInput.addEventListener('input', () => {
+		state.search = searchInput.value.trim().toLowerCase();
+		state.page = 1;
+		renderGrid();
+	});
+
+	const togglesBox = document.createElement('div');
+	togglesBox.className = 'sg-toggles';
+
+	const mkToggle = (labelText, onChange) => {
+		const lbl = document.createElement('label');
+		lbl.className = 'sg-toggle';
+		const cb = document.createElement('input');
+		cb.type = 'checkbox';
+		cb.addEventListener('change', () => onChange(cb.checked));
+		const sp = document.createElement('span');
+		sp.textContent = labelText;
+		lbl.append(cb, sp);
+		return { lbl, cb };
+	};
+
+	const tSkin = mkToggle('仅看有皮肤', v => { state.onlyWithSkin = v; state.page = 1; renderGrid(); });
+	const tFav = mkToggle('仅看收藏', v => { state.onlyFav = v; state.page = 1; renderGrid(); });
+	const tEq = mkToggle('仅看已穿戴', v => { state.onlyEquipped = v; state.page = 1; renderGrid(); });
+	togglesBox.append(tSkin.lbl, tFav.lbl, tEq.lbl);
+
+	const closeBtn = document.createElement('button');
+	closeBtn.className = 'sg-close-btn';
+	closeBtn.textContent = '关闭 (Esc)';
+	closeBtn.addEventListener('click', closeShoushaGallery);
+
+	topbar.append(tabs, groupsBox, searchInput, togglesBox, closeBtn);
+
+	// ---- 主体（左包栏 + 右网格） ----
+	const body = document.createElement('div');
+	body.className = 'sg-body';
+
+	const sidebar = document.createElement('div');
+	sidebar.className = 'sg-sidebar';
+	const packBtns = new Map();
+
+	const addPackBtn = (id, label, count, isThird) => {
+		const b = document.createElement('button');
+		b.className = `sg-pack-btn${isThird ? ' is-third' : ''}`;
+		const nm = document.createElement('span');
+		nm.className = 'sg-pack-name';
+		nm.textContent = label;
+		const ct = document.createElement('span');
+		ct.className = 'sg-pack-count';
+		ct.textContent = String(count);
+		b.append(nm, ct);
+		b.addEventListener('click', () => {
+			state.packId = id;
+			state.page = 1;
+			renderAll();
+		});
+		packBtns.set(id, b);
+		sidebar.appendChild(b);
+	};
+
+	addPackBtn('all', '全部武将', catalog.characters.length, false);
+	for (const p of catalog.packs) {
+		addPackBtn(p.id, p.name, p.count, p.isThirdParty);
+	}
+
+	const main = document.createElement('div');
+	main.className = 'sg-main';
+	const gridScroll = document.createElement('div');
+	gridScroll.className = 'sg-grid-scroll';
+	const grid = document.createElement('div');
+	grid.className = 'sg-grid';
+	gridScroll.appendChild(grid);
+
+	const pager = document.createElement('div');
+	pager.className = 'sg-pager';
+	main.append(gridScroll, pager);
+
+	body.append(sidebar, main);
+	backdrop.append(topbar, body);
+
+	// ---- 详情弹层 ----
+	const closeDetail = () => {
+		const mask = shadow.getElementById('sg-detail-mask');
+		if (mask) mask.remove();
+		state.detailOpen = false;
+	};
+
+	const openDetail = (charId, initialSkinRelPath = null) => {
+		closeDetail();
+		const assetBase = getAssetBase();
+		let entry = catalog.charById.get(charId);
+		if (!entry) {
+			const fallbackSkins = (skinsIndex[charId] || []).map(file => {
+				const relPath = buildSkinRelPath(charId, file);
+				return {
+					name: file.replace(/\.(jpg|jpeg|png|webp)$/i, ''),
+					file,
+					relPath,
+					url: `${assetBase}${relPath}`,
+				};
+			});
+			entry = {
+				id: charId,
+				name: lib.translate?.[charId] || charId,
+				title: '',
+				sex: 'male',
+				group: 'unknown',
+				hpText: '',
+				packId: 'unpacked_skin',
+				skills: [],
+				intro: '该武将所属扩展包当前未加载，仍可在此预览或穿戴本地皮肤。',
+				defaultImg: `${assetBase}image/character/${charId}.jpg`,
+				fallbackImg: `${assetBase}image/character/default_silhouette_male.jpg`,
+				skins: fallbackSkins,
+			};
+		}
+
+		const options = [
+			{ name: '默认原画', relPath: null, url: entry.defaultImg },
+			...entry.skins,
+		];
+		const curEquipped = getEquippedSkin(entry.id);
+		let selectedIdx = 0;
+		if (initialSkinRelPath) {
+			const found = options.findIndex(o => o.relPath === initialSkinRelPath);
+			if (found >= 0) selectedIdx = found;
+		} else if (curEquipped) {
+			const found = options.findIndex(o => o.relPath === curEquipped.relPath);
+			if (found >= 0) selectedIdx = found;
+		}
+
+		state.detailOpen = true;
+		const mask = document.createElement('div');
+		mask.id = 'sg-detail-mask';
+		mask.className = 'sg-detail-mask';
+		mask.addEventListener('click', ev => {
+			if (ev.target === mask) closeDetail();
+		});
+
+		const modal = document.createElement('div');
+		modal.className = 'sg-detail-modal';
+
+		const dBody = document.createElement('div');
+		dBody.className = 'sg-detail-body';
+
+		const left = document.createElement('div');
+		left.className = 'sg-detail-left';
+
+		const previewBox = document.createElement('div');
+		previewBox.className = 'sg-preview-box';
+		const previewImg = document.createElement('img');
+		previewImg.alt = entry.name;
+		previewImg.addEventListener('error', () => {
+			if (previewImg.src !== entry.fallbackImg) previewImg.src = entry.fallbackImg;
+		});
+		const previewLbl = document.createElement('div');
+		previewLbl.className = 'sg-preview-label';
+		previewBox.append(previewImg, previewLbl);
+
+		const thumbs = document.createElement('div');
+		thumbs.className = 'sg-thumbs';
+		const thumbEls = [];
+
+		const equipBtn = document.createElement('button');
+		equipBtn.className = 'sg-btn is-primary';
+
+		const syncDetailSelection = () => {
+			const opt = options[selectedIdx] || options[0];
+			previewImg.src = opt.url;
+			bindAdaptiveImgPosition(previewImg);
+			const eq = getEquippedSkin(entry.id);
+			const isThisEquipped = opt.relPath ? eq?.relPath === opt.relPath : !eq;
+			previewLbl.textContent = `${opt.name}${isThisEquipped ? '（当前使用）' : ''}`;
+			thumbEls.forEach((el, idx) => el.classList.toggle('is-active', idx === selectedIdx));
+			if (opt.relPath) {
+				equipBtn.textContent = isThisEquipped ? '当前已穿戴' : '穿戴此皮肤';
+			} else {
+				equipBtn.textContent = isThisEquipped ? '当前为默认原画' : '还原默认原画';
+			}
+		};
+
+		options.forEach((opt, idx) => {
+			const t = document.createElement('div');
+			t.className = 'sg-thumb';
+			const ti = document.createElement('img');
+			ti.src = opt.url;
+			ti.alt = opt.name;
+			ti.loading = 'lazy';
+			ti.addEventListener('error', () => {
+				if (ti.src !== entry.fallbackImg) ti.src = entry.fallbackImg;
+			});
+			bindAdaptiveImgPosition(ti);
+			const tl = document.createElement('div');
+			tl.className = 'sg-thumb-lbl';
+			tl.textContent = opt.relPath ? opt.name : '原画';
+			t.append(ti, tl);
+			t.addEventListener('click', () => {
+				selectedIdx = idx;
+				syncDetailSelection();
+			});
+			thumbEls.push(t);
+			thumbs.appendChild(t);
+		});
+
+		left.append(previewBox, thumbs);
+
+		const right = document.createElement('div');
+		right.className = 'sg-detail-right';
+
+		const head = document.createElement('div');
+		head.className = 'sg-detail-head';
+		const nameEl = document.createElement('div');
+		nameEl.className = 'sg-detail-name';
+		nameEl.textContent = entry.name;
+		head.appendChild(nameEl);
+		if (entry.title) {
+			const titleEl = document.createElement('div');
+			titleEl.className = 'sg-detail-title';
+			titleEl.textContent = entry.title;
+			head.appendChild(titleEl);
+		}
+		right.appendChild(head);
+
+		const meta = document.createElement('div');
+		meta.className = 'sg-detail-meta';
+		const gInfo = GROUP_COLORS[entry.group];
+		const packInfo = catalog.packs.find(p => p.id === entry.packId);
+		const tags = [
+			gInfo ? `${gInfo.label}势力` : entry.group,
+			SEX_LABELS[entry.sex] || entry.sex,
+			entry.hpText ? `体力 ${entry.hpText}` : null,
+			packInfo ? `武将包：${packInfo.name}` : null,
+			`皮肤 ${entry.skins.length} 款`,
+			`ID: ${entry.id}`,
+		].filter(Boolean);
+		for (const txt of tags) {
+			const sp = document.createElement('span');
+			sp.className = 'sg-meta-tag';
+			sp.textContent = txt;
+			meta.appendChild(sp);
+		}
+		right.appendChild(meta);
+
+		if (entry.skills.length === 0) {
+			const skEmpty = document.createElement('div');
+			skEmpty.className = 'sg-skill-card';
+			skEmpty.textContent = '暂无技能信息';
+			right.appendChild(skEmpty);
+		} else {
+			for (const sk of entry.skills) {
+				const sc = document.createElement('div');
+				sc.className = 'sg-skill-card';
+				const sn = document.createElement('div');
+				sn.className = 'sg-skill-name';
+				sn.textContent = `【${sk.name}】`;
+				const sd = document.createElement('div');
+				sd.className = 'sg-skill-desc';
+				sd.textContent = sk.desc || '暂无技能描述';
+				sc.append(sn, sd);
+				right.appendChild(sc);
+			}
+		}
+
+		if (entry.intro) {
+			const introEl = document.createElement('div');
+			introEl.className = 'sg-intro';
+			introEl.textContent = entry.intro;
+			right.appendChild(introEl);
+		}
+
+		dBody.append(left, right);
+
+		const dFoot = document.createElement('div');
+		dFoot.className = 'sg-detail-foot';
+
+		const favBtn = document.createElement('button');
+		const syncFavBtn = () => {
+			const fav = isFavourite(entry.id);
+			favBtn.className = `sg-btn${fav ? ' is-fav' : ''}`;
+			favBtn.textContent = fav ? '★ 已收藏' : '☆ 收藏武将';
+		};
+		syncFavBtn();
+		favBtn.addEventListener('click', () => {
+			const fav = toggleFavourite(entry.id);
+			syncFavBtn();
+			renderGrid();
+			showToast(shadow, fav ? `已收藏 ${entry.name}` : `已取消收藏 ${entry.name}`);
+		});
+
+		equipBtn.addEventListener('click', () => {
+			const opt = options[selectedIdx] || options[0];
+			if (opt.relPath) {
+				saveEquippedSkin(entry.id, opt);
+				showToast(shadow, `已为「${entry.name}」穿戴皮肤：${opt.name}`);
+			} else {
+				saveEquippedSkin(entry.id, null);
+				showToast(shadow, `已还原「${entry.name}」默认原画`);
+			}
+			syncDetailSelection();
+			renderGrid();
+		});
+
+		const dClose = document.createElement('button');
+		dClose.className = 'sg-btn';
+		dClose.textContent = '关闭';
+		dClose.addEventListener('click', closeDetail);
+
+		dFoot.append(favBtn, equipBtn, dClose);
+		modal.append(dBody, dFoot);
+		mask.appendChild(modal);
+		shadow.appendChild(mask);
+
+		syncDetailSelection();
+	};
+
+	const renderPager = (totalItems, perPage) => {
+		pager.textContent = '';
+		const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+		if (state.page > totalPages) state.page = totalPages;
+
+		const mkBtn = (text, disabled, fn) => {
+			const b = document.createElement('button');
+			b.className = 'sg-page-btn';
+			b.textContent = text;
+			b.disabled = disabled;
+			b.addEventListener('click', () => {
+				fn();
+				renderGrid();
+				gridScroll.scrollTop = 0;
+			});
+			return b;
+		};
+
+		const info = document.createElement('span');
+		info.textContent = `共 ${totalItems} 项 · 第 ${state.page} / ${totalPages} 页`;
+
+		pager.append(
+			mkBtn('首页', state.page <= 1, () => { state.page = 1; }),
+			mkBtn('上一页', state.page <= 1, () => { state.page--; }),
+			info,
+			mkBtn('下一页', state.page >= totalPages, () => { state.page++; }),
+			mkBtn('末页', state.page >= totalPages, () => { state.page = totalPages; }),
+		);
+	};
+
+	const renderGrid = () => {
+		grid.textContent = '';
+		grid.classList.toggle('is-skins', state.mode === 'skins');
+
+		if (state.mode === 'characters') {
+			const filtered = catalog.characters.filter(c => {
+				if (state.packId !== 'all' && c.packId !== state.packId) return false;
+				if (!matchGroup(c.group, state.group)) return false;
+				if (state.onlyWithSkin && c.skins.length === 0) return false;
+				if (state.onlyFav && !isFavourite(c.id)) return false;
+				if (state.search && !c.searchText.includes(state.search)) return false;
+				return true;
+			});
+
+			const start = (state.page - 1) * CHARS_PER_PAGE;
+			const pageItems = filtered.slice(start, start + CHARS_PER_PAGE);
+			renderPager(filtered.length, CHARS_PER_PAGE);
+
+			if (pageItems.length === 0) {
+				const empty = document.createElement('div');
+				empty.className = 'sg-empty';
+				empty.textContent = '没有符合筛选条件的武将';
+				grid.appendChild(empty);
+				return;
+			}
+
+			for (const c of pageItems) {
+				const card = document.createElement('div');
+				card.className = 'sg-card';
+				const eq = getEquippedSkin(c.id);
+				const gInfo = GROUP_COLORS[c.group];
+				if (gInfo) card.style.borderColor = gInfo.border;
+
+				const art = document.createElement('div');
+				art.className = 'sg-card-art';
+				const img = document.createElement('img');
+				img.loading = 'lazy';
+				img.alt = c.name;
+				img.src = eq ? `${getAssetBase()}${eq.relPath}` : c.defaultImg;
+				img.addEventListener('error', () => {
+					if (img.src !== c.defaultImg && eq) img.src = c.defaultImg;
+					else if (img.src !== c.fallbackImg) img.src = c.fallbackImg;
+				});
+				bindAdaptiveImgPosition(img);
+				art.appendChild(img);
+
+				const gb = document.createElement('span');
+				gb.className = 'sg-badge-group';
+				gb.textContent = gInfo?.label || '？';
+				if (gInfo) gb.style.background = gInfo.bg;
+				art.appendChild(gb);
+
+				const br = document.createElement('div');
+				br.className = 'sg-badges-right';
+				if (isFavourite(c.id)) {
+					const fb = document.createElement('span');
+					fb.className = 'sg-badge-fav';
+					fb.textContent = '★';
+					br.appendChild(fb);
+				}
+				if (eq) {
+					const eb = document.createElement('span');
+					eb.className = 'sg-badge-equipped';
+					eb.textContent = '已换肤';
+					br.appendChild(eb);
+				} else if (c.skins.length > 0) {
+					const sb = document.createElement('span');
+					sb.className = 'sg-badge-skin';
+					sb.textContent = `${c.skins.length}皮`;
+					br.appendChild(sb);
+				}
+				art.appendChild(br);
+
+				const foot = document.createElement('div');
+				foot.className = 'sg-card-foot';
+				const t = document.createElement('div');
+				t.className = 'sg-card-title';
+				t.textContent = c.name;
+				const sub = document.createElement('div');
+				sub.className = 'sg-card-sub';
+				sub.textContent = `${c.hpText ? `${c.hpText}血 · ` : ''}${c.skills.slice(0, 2).map(s => s.name).join(' / ') || c.id}`;
+				foot.append(t, sub);
+
+				card.append(art, foot);
+				card.addEventListener('click', () => openDetail(c.id));
+				grid.appendChild(card);
+			}
+		} else {
+			const filtered = catalog.allSkins.filter(sk => {
+				if (!matchGroup(sk.group, state.group)) return false;
+				if (state.onlyEquipped) {
+					const eq = getEquippedSkin(sk.charId);
+					if (!eq || eq.relPath !== sk.relPath) return false;
+				}
+				if (state.search && !sk.searchText.includes(state.search)) return false;
+				return true;
+			});
+
+			const start = (state.page - 1) * SKINS_PER_PAGE;
+			const pageItems = filtered.slice(start, start + SKINS_PER_PAGE);
+			renderPager(filtered.length, SKINS_PER_PAGE);
+
+			if (pageItems.length === 0) {
+				const empty = document.createElement('div');
+				empty.className = 'sg-empty';
+				empty.textContent = '没有符合筛选条件的皮肤';
+				grid.appendChild(empty);
+				return;
+			}
+
+			for (const sk of pageItems) {
+				const card = document.createElement('div');
+				card.className = 'sg-card';
+				const eq = getEquippedSkin(sk.charId);
+				const isEq = eq?.relPath === sk.relPath;
+				const gInfo = GROUP_COLORS[sk.group];
+				if (isEq) card.style.borderColor = '#8ef5a8';
+				else if (gInfo) card.style.borderColor = gInfo.border;
+
+				const art = document.createElement('div');
+				art.className = 'sg-card-art';
+				const img = document.createElement('img');
+				img.loading = 'lazy';
+				img.alt = sk.skinName;
+				img.src = sk.url;
+				bindAdaptiveImgPosition(img);
+				art.appendChild(img);
+
+				if (gInfo) {
+					const gb = document.createElement('span');
+					gb.className = 'sg-badge-group';
+					gb.textContent = gInfo.label;
+					gb.style.background = gInfo.bg;
+					art.appendChild(gb);
+				}
+
+				if (isEq) {
+					const br = document.createElement('div');
+					br.className = 'sg-badges-right';
+					const eb = document.createElement('span');
+					eb.className = 'sg-badge-equipped';
+					eb.textContent = '已穿戴';
+					br.appendChild(eb);
+					art.appendChild(br);
+				}
+
+				const foot = document.createElement('div');
+				foot.className = 'sg-card-foot';
+				const t = document.createElement('div');
+				t.className = 'sg-card-title';
+				t.textContent = sk.skinName;
+				const sub = document.createElement('div');
+				sub.className = 'sg-card-sub';
+				sub.textContent = sk.charName;
+				foot.append(t, sub);
+
+				card.append(art, foot);
+				card.addEventListener('click', () => openDetail(sk.charId, sk.relPath));
+				grid.appendChild(card);
+			}
+		}
+	};
+
+	const renderAll = () => {
+		tabChar.classList.toggle('is-active', state.mode === 'characters');
+		tabSkin.classList.toggle('is-active', state.mode === 'skins');
+		sidebar.classList.toggle('is-hidden', state.mode === 'skins');
+		tSkin.lbl.style.display = state.mode === 'characters' ? '' : 'none';
+		tFav.lbl.style.display = state.mode === 'characters' ? '' : 'none';
+		tEq.lbl.style.display = state.mode === 'skins' ? '' : 'none';
+
+		for (const [gid, btn] of groupBtns.entries()) {
+			btn.classList.toggle('is-active', gid === state.group);
+		}
+		for (const [pid, btn] of packBtns.entries()) {
+			btn.classList.toggle('is-active', pid === state.packId);
+		}
+		renderGrid();
+	};
+
+	tabChar.addEventListener('click', () => {
+		state.mode = 'characters';
+		state.page = 1;
+		renderAll();
+	});
+	tabSkin.addEventListener('click', () => {
+		state.mode = 'skins';
+		state.page = 1;
+		renderAll();
+	});
+
+	keydownBound = ev => {
+		if (ev.key !== 'Escape') return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		if (state.detailOpen) closeDetail();
+		else closeShoushaGallery();
+	};
+	window.addEventListener('keydown', keydownBound, true);
+
+	galleryInstance = {
+		setMode(nextMode, nextCharId) {
+			state.mode = nextMode === 'skins' ? 'skins' : 'characters';
+			state.page = 1;
+			renderAll();
+			if (nextCharId) openDetail(nextCharId);
+		},
+	};
+
+	renderAll();
+	if (initialCharId) {
+		openDetail(initialCharId);
+	}
+}

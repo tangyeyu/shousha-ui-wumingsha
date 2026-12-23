@@ -1,0 +1,1982 @@
+// shoushaLobby.js — 手杀原版UI 原生启动页（手杀主大厅，基于官方 1.11.7 lib.onloadSplashes）
+// 特点：
+//   1. Shadow DOM 隔离，不受无名杀全局 div { position: absolute } 样式污染
+//   2. 轻量 Canvas TexturePacker 图集解包器（支持 rotated:true 与 trimmed 偏移），零外部依赖
+//   3. 按 1103×514 原版手杀大厅坐标自适应缩放，支持 4 套大厅主题热切换
+//   4. 内置经典场/排位赛/自由场/至尊场/欢乐斗地主二级选择页、将池与扩展武将包开关、主题与音效控制
+import { lib, game, ui } from 'noname';
+import { openShoushaGallery } from './shoushaGallery.js';
+
+const EXT_NAME = '手杀原版UI';
+export const LOBBY_SPLASH_ID = 'shousha_lobby';
+export const LOBBY_SPLASH_NAME = '手杀主大厅';
+export const LOBBY_THEMES = ['经典主题', '至臻黑金', '龙腾万里', '花朝月夕'];
+
+const STAGE_W = 1103;
+const STAGE_H = 514;
+const THEME_CFG_KEY = `extension_${EXT_NAME}_lobbyTheme`;
+const MUSIC_CFG_KEY = `extension_${EXT_NAME}_lobbyMusic`;
+
+// 官方 1.11.7 内置武将包集合（用于自动识别第三方扩展武将包）
+const ALL_OFFICIAL_PACKS = new Set([
+	'standard', 'shenhua', 'extra', 'yijiang', 'refresh', 'sp', 'sp2',
+	'newjiang', 'mobile', 'shiji', 'sb', 'bingshi', 'onlyOL', 'yingbian',
+	'clan', 'huicui', 'xianding', 'tw', 'collab', 'old', 'offline', 'jsrg',
+	'diy', 'key', 'sixiang', 'sxrm', 'gujian', 'gwent', 'hearth', 'mtg',
+	'ow', 'swd', 'xianjian', 'yxs', 'ddd', 'jiange', 'xiake', 'zhuogui', 'rank',
+]);
+
+// 4 套预设牌桌背景与卡牌皮肤（与总控面板同步）
+const TABLE_BACKGROUNDS = [
+	{ id: 'ol_bg', label: '经典牌桌' },
+	{ id: 'xinsha_bg', label: '新杀金纹' },
+	{ id: 'zhulin_bg', label: '竹林雅韵' },
+	{ id: 'zhanhuo_bg', label: '战火赤壁' },
+	{ id: 'taoyuan_bg', label: '桃园结义' },
+];
+
+const CARD_SKINS = [
+	{ id: 'gold', label: '手杀金卡' },
+	{ id: 'caise', label: '全彩卡牌' },
+	{ id: 'decade', label: '十周年卡面' },
+	{ id: 'online', label: 'OL 卡面' },
+];
+
+// 原版 1103×514 精灵坐标（与锚点 0.5 对齐）
+const UI_LAYOUT = {
+	leftlong: { x: 3, y: 253, scale: 0.8 },
+	left1: { x: 71, y: 92, scale: 0.7 },
+	left2: { x: 72, y: 178, scale: 0.7 },
+	left3: { x: 71, y: 267, scale: 0.7 },
+	left4: { x: 70, y: 350, scale: 0.7 },
+	guan: { x: 245, y: 58, scale: 1 },
+	avatar: { x: 218, y: 43, scale: 0.69 },
+	pica: { x: 76, y: 36, scale: 0.7 },
+	player_nan: { x: 150, y: 10, scale: 1 },
+	lvlup: { x: 324, y: 10, scale: 0.8 },
+	dayuanshuai: { x: 154, y: 58, scale: 0.2 },
+	vipbg1: { x: 460, y: 21, scale: 0.92 },
+	vipbg2: { x: 623, y: 20, scale: 0.9 },
+	rightbg0: { x: 834, y: 32, scale: 0.68 },
+	yukasaoguang: { x: 833, y: 32, scale: 0.63 },
+	right2: { x: 898, y: 34.5, scale: 0.62 },
+	right3: { x: 960, y: 34.5, scale: 0.62 },
+	right44: { x: 1027, y: 36, scale: 0.63 },
+	mode1: { x: 267, y: 256, scale: 0.7 },
+	mode2: { x: 535, y: 254, scale: 0.7 },
+	mode3: { x: 802, y: 166, scale: 0.61 },
+	mode4: { x: 802, y: 340, scale: 0.72 },
+	rightacbg: { x: 27, y: 145.5, scale: 0.7 },
+	riactive: { x: 27.5, y: 147.5, scale: 0.7 },
+	ro2: { x: 27, y: 278, scale: 0.7 },
+	czg: { x: 29, y: 345, scale: 0.7 },
+	say: { x: 46, y: 0.5, scale: 1.15 },
+	actbk: { x: 307, y: 10, scale: 0.68 },
+	uactive1: { x: 308.5, y: -3.5, scale: 0.71 },
+	actak: { x: 172, y: 10, scale: 0.68 },
+	activeea: { x: 173, y: 10, scale: 0.67 },
+	under1: { x: 550, y: 14, scale: 0.7 },
+	shop: { x: 628, y: 19.5, scale: 0.74 },
+	under3: { x: 705, y: 11.5, scale: 0.7 },
+	under4: { x: 785, y: 13.5, scale: 0.7 },
+	under5: { x: 865, y: 11.5, scale: 0.7 },
+	under6: { x: 944, y: 7.5, scale: 0.75 },
+	menu1: { x: 1059, y: 0.5, scale: 0.7 },
+};
+
+// 24 盏顶部点将灯
+const LIGHT_NAMES = [
+	'biao', 'fen', 'lin', 'huo', 'shan', 'yin', 'lei', 'shen',
+	'phone', 'linju', 'guo', 'yijiang', 'erjiang', 'sanjiang', 'sijiang', 'wujiang',
+	'liujiang', 'qijiang', 'sp', 'zhi', 'xin', 'ren', 'yon', 'yan',
+];
+const LIGHT_SINGLE_FRAME = new Set(['yin', 'lei', 'shen', 'phone', 'linju', 'wujiang', 'liujiang', 'qijiang']);
+
+function getLobbyBase() {
+	const extBase = window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
+	return `${extBase}assets/lobby/`;
+}
+
+function getCurrentTheme() {
+	const saved = lib.config?.[THEME_CFG_KEY];
+	return LOBBY_THEMES.includes(saved) ? saved : LOBBY_THEMES[0];
+}
+
+function saveCfg(key, val, mode) {
+	try {
+		if (game && typeof game.saveConfig === 'function') {
+			if (mode !== undefined) {
+				game.saveConfig(key, val, mode);
+			} else {
+				game.saveConfig(key, val);
+			}
+		}
+		if (mode === undefined && lib.config) {
+			lib.config[key] = val;
+		}
+	} catch {
+		// 忽略配置保存异常
+	}
+}
+
+function discoverThirdPartyPacks() {
+	const allChars = Array.isArray(lib.config?.all?.characters) ? lib.config.all.characters : [];
+	return allChars.filter(id => !ALL_OFFICIAL_PACKS.has(id));
+}
+
+function getEnabledThirdParty(discovered) {
+	const key = `extension_${EXT_NAME}_enabledThirdParty`;
+	const raw = lib.config?.[key];
+	if (!Array.isArray(raw)) return [...discovered];
+	return raw.filter(id => discovered.includes(id));
+}
+
+// ---------- TexturePacker 图集解包器 ----------
+const atlasCache = new Map();
+
+function loadImage(url) {
+	return new Promise((resolve, reject) => {
+		const img = new Image();
+		img.decoding = 'async';
+		img.onload = () => resolve(img);
+		img.onerror = () => reject(new Error(`图片加载失败: ${url}`));
+		img.src = url;
+	});
+}
+
+async function loadAtlas(key, pngUrl, jsonUrl) {
+	if (atlasCache.has(key)) return atlasCache.get(key);
+	const promise = (async () => {
+		const [img, res] = await Promise.all([loadImage(pngUrl), fetch(jsonUrl)]);
+		if (!res.ok) throw new Error(`图集描述加载失败: ${jsonUrl} (${res.status})`);
+		const data = await res.json();
+		return {
+			img,
+			frames: data.frames || {},
+			urls: new Map(),
+		};
+	})();
+	atlasCache.set(key, promise);
+	try {
+		return await promise;
+	} catch (err) {
+		atlasCache.delete(key);
+		throw err;
+	}
+}
+
+function extractFrame(atlas, frameName) {
+	if (!atlas) return null;
+	if (atlas.urls.has(frameName)) return atlas.urls.get(frameName);
+
+	const entry = atlas.frames[frameName];
+	if (!entry || !entry.frame) return null;
+
+	const { frame, rotated, spriteSourceSize, sourceSize } = entry;
+	const outW = sourceSize?.w || frame.w;
+	const outH = sourceSize?.h || frame.h;
+	const dx = spriteSourceSize?.x || 0;
+	const dy = spriteSourceSize?.y || 0;
+
+	const canvas = document.createElement('canvas');
+	canvas.width = outW;
+	canvas.height = outH;
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return null;
+
+	if (rotated === true) {
+		// TexturePacker 顺时针旋转 90° 存储：图集内实际宽为 frame.h、高为 frame.w
+		ctx.save();
+		ctx.translate(dx, dy + frame.h);
+		ctx.rotate(-Math.PI / 2);
+		ctx.drawImage(atlas.img, frame.x, frame.y, frame.h, frame.w, 0, 0, frame.h, frame.w);
+		ctx.restore();
+	} else {
+		ctx.drawImage(atlas.img, frame.x, frame.y, frame.w, frame.h, dx, dy, frame.w, frame.h);
+	}
+
+	const result = {
+		url: canvas.toDataURL('image/png'),
+		w: outW,
+		h: outH,
+	};
+	atlas.urls.set(frameName, result);
+	return result;
+}
+
+function createSpriteEl(atlas, frameName, pos, opts = {}) {
+	const data = extractFrame(atlas, frameName);
+	if (!data) return null;
+	const el = document.createElement('img');
+	el.src = data.url;
+	el.alt = opts.alt || '';
+	el.draggable = false;
+	const scaleX = opts.scaleX ?? pos.scale ?? 1;
+	const scaleY = opts.scaleY ?? pos.scale ?? 1;
+	el.style.position = 'absolute';
+	el.style.left = `${pos.x}px`;
+	el.style.top = `${pos.y}px`;
+	el.style.width = `${data.w * scaleX}px`;
+	el.style.height = `${data.h * scaleY}px`;
+	el.style.transform = 'translate(-50%, -50%)';
+	el.style.transformOrigin = 'center center';
+	if (opts.className) el.className = opts.className;
+	if (opts.title) el.title = opts.title;
+	if (opts.clickable) {
+		el.classList.add('sl-clickable');
+		el.addEventListener('click', ev => {
+			ev.stopPropagation();
+			opts.onClick?.(ev);
+		});
+	} else {
+		el.style.pointerEvents = 'none';
+	}
+	return el;
+}
+
+// ---------- 二级模式配置 ----------
+function getModeCategories() {
+	return {
+		classic: {
+			titleFrame: 'mode1tt',
+			fallbackTitle: '经典场',
+			artFile: 'modeb/identity.png',
+			options: [
+				{
+					id: 'id5',
+					frame: '5pjz',
+					label: '五人军争',
+					desc: '经典 5 人身份局：主公、忠臣、反贼、内奸，节奏明快。',
+					mode: 'identity',
+					submode: 'normal',
+					playerNumber: '5',
+				},
+				{
+					id: 'id8',
+					frame: '8pjz',
+					label: '八人军争',
+					desc: '标准 8 人身份局：博弈更深，完整还原经典军争体验。',
+					mode: 'identity',
+					submode: 'normal',
+					playerNumber: '8',
+				},
+				{
+					id: 'guozhan',
+					frame: 'guowar',
+					label: '国战',
+					desc: '魏蜀吴群双将暗置，合纵连横，逐鹿天下。',
+					mode: 'guozhan',
+					submode: 'normal',
+				},
+			],
+		},
+		doudizhu: {
+			titleFrame: 'hhddz',
+			fallbackTitle: '欢乐斗地主',
+			artFile: 'modeb/doudizhu.png',
+			options: [
+				{
+					id: 'ddz_normal',
+					frame: 'ddzxx',
+					label: '休闲场',
+					desc: '1v2 经典斗地主规则，地主强攻，双农配合反击。',
+					mode: 'doudizhu',
+					submode: 'normal',
+				},
+				{
+					id: 'ddz_huanle',
+					frame: 'ddzhl',
+					label: '欢乐场',
+					desc: '抢地主加倍欢乐玩法，节奏更快更刺激。',
+					mode: 'doudizhu',
+					submode: 'huanle',
+				},
+				{
+					id: 'ddz_binglin',
+					frame: 'ddzbl',
+					label: '兵临城下',
+					desc: '特殊兵临城下变体规则，体验不一样的对局。',
+					mode: 'doudizhu',
+					submode: 'binglin',
+				},
+			],
+		},
+		rank: {
+			titleFrame: null,
+			fallbackTitle: '排位赛 · 对决',
+			artFile: 'modeb/versus.png',
+			options: [
+				{
+					id: 'v_two',
+					frame: 'tvt',
+					label: '欢乐成双 2V2',
+					desc: '双人对阵，配合出牌，最接近手杀排位赛节奏。',
+					mode: 'versus',
+					submode: 'two',
+				},
+				{
+					id: 'v_three',
+					frame: 'thvth',
+					label: '3V3 对决',
+					desc: '经典三人团队对决，统帅调度与前锋配合。',
+					mode: 'versus',
+					submode: 'three',
+				},
+				{
+					id: 'single',
+					frame: null,
+					label: '单挑对决',
+					desc: '1v1 单人对战，检验武将硬实力与细节操作。',
+					mode: 'single',
+					submode: null,
+				},
+			],
+		},
+		free: {
+			titleFrame: null,
+			fallbackTitle: '自由场 · 联机',
+			artFile: 'modeb/identity.png',
+			options: [
+				{
+					id: 'connect',
+					frame: null,
+					label: '联机大厅',
+					desc: '进入原生联机模式，连接房间或好友对战。',
+					mode: 'connect',
+					submode: null,
+				},
+				{
+					id: 'id_free',
+					frame: '8pjz',
+					label: '自由身份场',
+					desc: '使用当前已保存的身份人数与规则配置直接开局。',
+					mode: 'identity',
+					submode: null,
+				},
+				{
+					id: 'chess',
+					frame: null,
+					label: '战棋模式',
+					desc: '棋盘走位战斗玩法，切换策略维度。',
+					mode: 'chess',
+					submode: null,
+				},
+			],
+		},
+		supreme: {
+			titleFrame: null,
+			fallbackTitle: '至尊场 · 乱斗挑战',
+			artFile: 'modeb/versus.png',
+			options: [
+				{
+					id: 'brawl',
+					frame: null,
+					label: '乱斗模式',
+					desc: '多种趣味变体规则合集，轻松体验特殊战局。',
+					mode: 'brawl',
+					submode: null,
+				},
+				{
+					id: 'boss',
+					frame: null,
+					label: '挑战模式',
+					desc: '组队挑战强力 Boss，类似太虚幻境的闯关体验。',
+					mode: 'boss',
+					submode: null,
+				},
+				{
+					id: 'tafang',
+					frame: null,
+					label: '塔防演练',
+					desc: '防守波次进攻，考验资源分配与阵容搭配。',
+					mode: 'tafang',
+					submode: null,
+				},
+			],
+		},
+	};
+}
+
+// ---------- Shadow DOM 样式 ----------
+const LOBBY_CSS = `
+:host {
+	all: initial;
+	font-family: "Microsoft YaHei", "PingFang SC", "SimHei", sans-serif;
+	user-select: none;
+}
+*, *::before, *::after {
+	box-sizing: border-box;
+}
+.sl-root {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: #1a120a;
+}
+.sl-bg {
+	position: absolute;
+	inset: 0;
+	background-size: cover;
+	background-position: center center;
+	transition: opacity 0.35s ease;
+}
+.sl-bg::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(circle at 50% 62%, rgba(255, 200, 100, 0.08), rgba(10, 6, 3, 0.32) 78%);
+	pointer-events: none;
+}
+.sl-embers {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+}
+.sl-ember {
+	position: absolute;
+	bottom: -16px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: radial-gradient(circle, #ffe9a8 0%, rgba(255, 178, 66, 0.65) 45%, transparent 75%);
+	animation: sl-float linear infinite;
+	opacity: 0;
+}
+@keyframes sl-float {
+	0% { transform: translateY(0) translateX(0) scale(0.7); opacity: 0; }
+	15% { opacity: 0.85; }
+	85% { opacity: 0.55; }
+	100% { transform: translateY(-760px) translateX(36px) scale(1.25); opacity: 0; }
+}
+.sl-stage-wrap {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: none;
+}
+.sl-stage {
+	position: relative;
+	width: ${STAGE_W}px;
+	height: ${STAGE_H}px;
+	transform-origin: center center;
+	pointer-events: auto;
+}
+.sl-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: ${STAGE_W}px;
+	height: ${STAGE_H}px;
+	pointer-events: none;
+}
+.sl-layer-top {
+	animation: sl-in-top 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sl-layer-left {
+	top: 36.24px;
+	animation: sl-in-left 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sl-layer-right {
+	left: 992.7px;
+	top: 36.24px;
+	animation: sl-in-right 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sl-layer-under {
+	top: 467.74px;
+	animation: sl-in-bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sl-layer-center {
+	z-index: 2;
+}
+.sl-layer-top { z-index: 5; }
+.sl-layer-left { z-index: 4; }
+.sl-layer-right { z-index: 4; }
+.sl-layer-under { z-index: 5; }
+@keyframes sl-in-top {
+	from { transform: translateY(-90px); opacity: 0; }
+	to { transform: translateY(0); opacity: 1; }
+}
+@keyframes sl-in-bottom {
+	from { transform: translateY(90px); opacity: 0; }
+	to { transform: translateY(0); opacity: 1; }
+}
+@keyframes sl-in-left {
+	from { transform: translateX(-120px); opacity: 0; }
+	to { transform: translateX(0); opacity: 1; }
+}
+@keyframes sl-in-right {
+	from { transform: translateX(120px); opacity: 0; }
+	to { transform: translateX(0); opacity: 1; }
+}
+@keyframes sl-fly-mode {
+	from { transform: translate(calc(-50% + 260px), -50%) scale(0.95); opacity: 0; }
+	to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+.sl-mode-card {
+	animation: sl-fly-mode 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+	filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.48));
+}
+.sl-clickable {
+	pointer-events: auto !important;
+	cursor: pointer;
+	transition: filter 0.14s ease, transform 0.14s ease;
+}
+.sl-clickable:hover {
+	filter: brightness(1.14) drop-shadow(0 0 10px rgba(255, 222, 130, 0.45));
+}
+.sl-clickable:active {
+	filter: brightness(0.96);
+	transform: translate(-50%, -50%) scale(0.95) !important;
+}
+.sl-text {
+	position: absolute;
+	pointer-events: none;
+	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+	white-space: nowrap;
+}
+.sl-badge-tip {
+	position: absolute;
+	left: 50%;
+	bottom: -14px;
+	transform: translateX(-50%);
+	background: rgba(20, 12, 6, 0.82);
+	color: #f4d996;
+	font-size: 9px;
+	padding: 1px 5px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.4);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.sl-hit-wrap {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	pointer-events: auto;
+	cursor: pointer;
+	transition: filter 0.15s ease, transform 0.15s ease;
+}
+.sl-hit-wrap:hover {
+	filter: brightness(1.15);
+	transform: translate(-50%, -50%) scale(1.06);
+}
+.sl-hit-wrap:active {
+	transform: translate(-50%, -50%) scale(0.95);
+}
+.sl-toast {
+	position: fixed;
+	top: 18px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 40;
+	padding: 7px 16px;
+	border-radius: 999px;
+	background: rgba(28, 18, 10, 0.92);
+	border: 1px solid rgba(235, 198, 118, 0.68);
+	color: #f8e2aa;
+	font-size: 13px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+	pointer-events: none;
+	animation: sl-fade-in 0.2s ease;
+}
+@keyframes sl-fade-in {
+	from { opacity: 0; transform: translate(-50%, -6px); }
+	to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* 二级模式选择遮罩 */
+.sl-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 25;
+	background: rgba(8, 5, 3, 0.66);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 18px;
+	animation: sl-overlay-in 0.2s ease;
+}
+@keyframes sl-overlay-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+.sl-sec-panel {
+	position: relative;
+	width: min(820px, 92%);
+	height: min(410px, 84%);
+	display: flex;
+	border-radius: 14px;
+	overflow: hidden;
+	border: 2px solid rgba(226, 184, 96, 0.72);
+	background: linear-gradient(135deg, rgba(44, 30, 18, 0.97), rgba(24, 15, 10, 0.98));
+	box-shadow: 0 22px 60px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 232, 173, 0.25);
+}
+.sl-sec-bg-img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: fill;
+	opacity: 0.24;
+	pointer-events: none;
+}
+.sl-sec-left {
+	position: relative;
+	z-index: 2;
+	width: 320px;
+	max-width: 44%;
+	padding: 26px 20px 22px 26px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	background: linear-gradient(90deg, rgba(20, 13, 8, 0.92), rgba(20, 13, 8, 0.56));
+}
+.sl-sec-title-img {
+	max-width: 196px;
+	max-height: 46px;
+	object-fit: contain;
+	object-position: left center;
+}
+.sl-sec-title-text {
+	font-size: 24px;
+	font-weight: 800;
+	color: #f9dfa0;
+	letter-spacing: 2px;
+	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+.sl-sec-options {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 6px;
+}
+.sl-sec-opt {
+	position: relative;
+	height: 52px;
+	border-radius: 8px;
+	border: 1px solid rgba(205, 165, 86, 0.42);
+	background: linear-gradient(180deg, rgba(66, 48, 30, 0.82), rgba(38, 27, 17, 0.88));
+	color: #e6d2a4;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: transform 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+	overflow: hidden;
+}
+.sl-sec-opt:hover {
+	filter: brightness(1.12);
+	border-color: rgba(245, 206, 120, 0.85);
+}
+.sl-sec-opt.is-selected {
+	border: 2px solid #ffe49c;
+	background: linear-gradient(180deg, rgba(168, 114, 34, 0.92), rgba(98, 62, 16, 0.94));
+	box-shadow: 0 0 16px rgba(245, 198, 86, 0.42);
+	color: #fff6df;
+	transform: scale(1.03);
+}
+.sl-sec-opt-bg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	opacity: 0.72;
+	pointer-events: none;
+}
+.sl-sec-opt-fg {
+	position: relative;
+	z-index: 2;
+	max-height: 26px;
+	max-width: 78%;
+	object-fit: contain;
+	pointer-events: none;
+}
+.sl-sec-opt-label {
+	position: relative;
+	z-index: 2;
+	font-size: 16px;
+	font-weight: 700;
+	letter-spacing: 1px;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+.sl-sec-desc {
+	margin-top: auto;
+	font-size: 12px;
+	line-height: 1.55;
+	color: rgba(244, 228, 192, 0.82);
+	background: rgba(12, 8, 4, 0.52);
+	border: 1px solid rgba(212, 174, 96, 0.25);
+	border-radius: 8px;
+	padding: 8px 10px;
+}
+.sl-sec-right {
+	position: relative;
+	z-index: 1;
+	flex: 1;
+	overflow: hidden;
+}
+.sl-sec-art {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center 20%;
+	opacity: 0.94;
+}
+.sl-sec-art-mask {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, rgba(20, 13, 8, 0.72) 0%, transparent 28%, transparent 72%, rgba(18, 10, 6, 0.55) 100%),
+		linear-gradient(0deg, rgba(16, 10, 6, 0.78) 0%, transparent 36%);
+}
+.sl-sec-close {
+	position: absolute;
+	top: 8px;
+	right: 10px;
+	z-index: 5;
+	border: none;
+	background: transparent;
+	padding: 0;
+	cursor: pointer;
+	transition: transform 0.14s ease, filter 0.14s ease;
+}
+.sl-sec-close:hover {
+	filter: brightness(1.16);
+	transform: scale(1.06);
+}
+.sl-sec-close img {
+	width: 82px;
+	height: auto;
+	display: block;
+}
+.sl-sec-close-fallback {
+	padding: 6px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(235, 198, 120, 0.65);
+	background: rgba(46, 28, 16, 0.9);
+	color: #f7df9d;
+	font-size: 13px;
+	font-weight: 700;
+}
+.sl-start-btn {
+	position: absolute;
+	right: 30px;
+	bottom: 24px;
+	z-index: 4;
+	min-width: 186px;
+	padding: 13px 34px;
+	border-radius: 999px;
+	border: 2px solid #ffe7a6;
+	background: linear-gradient(180deg, #d79a2e 0%, #9c5f12 60%, #73400a 100%);
+	color: #fff8e4;
+	font-size: 20px;
+	font-weight: 900;
+	letter-spacing: 3px;
+	cursor: pointer;
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 22px rgba(242, 186, 76, 0.45), inset 0 2px 0 rgba(255, 245, 200, 0.55);
+	transition: transform 0.15s ease, filter 0.15s ease;
+}
+.sl-start-btn:hover {
+	filter: brightness(1.14);
+	transform: translateY(-2px) scale(1.03);
+}
+.sl-start-btn:active {
+	transform: translateY(1px) scale(0.97);
+}
+
+/* 大厅设置抽屉 */
+.sl-settings {
+	width: min(520px, 90%);
+	max-height: 86%;
+	overflow-y: auto;
+	border-radius: 12px;
+	border: 1px solid rgba(226, 184, 96, 0.78);
+	background: linear-gradient(180deg, rgba(44, 30, 19, 0.97), rgba(22, 14, 10, 0.98));
+	color: #f3e4c3;
+	padding: 18px 20px;
+	box-shadow: 0 20px 56px rgba(0, 0, 0, 0.78);
+}
+.sl-set-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding-bottom: 10px;
+	margin-bottom: 14px;
+	border-bottom: 1px solid rgba(224, 184, 102, 0.28);
+}
+.sl-set-title {
+	font-size: 18px;
+	font-weight: 800;
+	color: #f8de96;
+}
+.sl-set-sec {
+	margin-bottom: 14px;
+}
+.sl-set-label {
+	font-size: 13px;
+	font-weight: 700;
+	color: #e7c26c;
+	margin-bottom: 8px;
+}
+.sl-set-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+	gap: 8px;
+}
+.sl-chip {
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid rgba(218, 176, 94, 0.42);
+	background: rgba(255, 214, 130, 0.08);
+	color: #f4e5c3;
+	font-size: 13px;
+	cursor: pointer;
+	text-align: center;
+	transition: background 0.14s ease, border-color 0.14s ease;
+}
+.sl-chip:hover {
+	background: rgba(255, 214, 130, 0.2);
+}
+.sl-chip.is-active {
+	background: linear-gradient(180deg, rgba(196, 142, 48, 0.9), rgba(132, 88, 22, 0.94));
+	border-color: #ffe39c;
+	color: #fff8e2;
+	font-weight: 700;
+}
+.sl-check-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.sl-check-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 11px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(224, 184, 102, 0.3);
+	font-size: 12px;
+	cursor: pointer;
+}
+.sl-check-item input {
+	accent-color: #d9a03a;
+	margin: 0;
+}
+.sl-set-foot {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 10px;
+	border-top: 1px solid rgba(224, 184, 102, 0.22);
+}
+`;
+
+// ---------- 主大厅启动页类 ----------
+class ShoushaLobbySplash {
+	constructor() {
+		this.id = LOBBY_SPLASH_ID;
+		this.name = LOBBY_SPLASH_NAME;
+		this.resolve = null;
+		this.host = null;
+		this.shadow = null;
+		this.root = null;
+		this.bgEl = null;
+		this.stageEl = null;
+		this.bgmAudio = null;
+		this.onResize = null;
+		this.resizeObserver = null;
+		this.onKeyDown = null;
+		this.onUnlockAudio = null;
+		this.activeOverlay = null;
+		this.atlases = null;
+		this.theme = getCurrentTheme();
+		this.exiting = false;
+	}
+
+	async init(node, resolve) {
+		this.resolve = resolve;
+		this.exiting = false;
+		this.theme = getCurrentTheme();
+
+		const host = document.createElement('div');
+		host.id = 'shousha-lobby-host';
+		host.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:9980;';
+		const shadow = host.attachShadow({ mode: 'open' });
+
+		const style = document.createElement('style');
+		style.textContent = LOBBY_CSS;
+		shadow.appendChild(style);
+
+		const root = document.createElement('div');
+		root.className = 'sl-root';
+
+		const bgEl = document.createElement('div');
+		bgEl.className = 'sl-bg';
+		root.appendChild(bgEl);
+
+		// 轻微暖金流光粒子层
+		const embers = document.createElement('div');
+		embers.className = 'sl-embers';
+		for (let i = 0; i < 16; i++) {
+			const e = document.createElement('div');
+			e.className = 'sl-ember';
+			e.style.left = `${(i * 6.5 + 3) % 98}%`;
+			e.style.animationDuration = `${7 + (i % 5) * 1.8}s`;
+			e.style.animationDelay = `${(i * 0.7) % 6}s`;
+			const sz = 4 + (i % 3) * 2;
+			e.style.width = `${sz}px`;
+			e.style.height = `${sz}px`;
+			embers.appendChild(e);
+		}
+		root.appendChild(embers);
+
+		const stageWrap = document.createElement('div');
+		stageWrap.className = 'sl-stage-wrap';
+		const stageEl = document.createElement('div');
+		stageEl.className = 'sl-stage';
+		stageWrap.appendChild(stageEl);
+		root.appendChild(stageWrap);
+
+		shadow.appendChild(root);
+		node.appendChild(host);
+
+		this.host = host;
+		this.shadow = shadow;
+		this.root = root;
+		this.bgEl = bgEl;
+		this.stageEl = stageEl;
+
+		this.updateScale = () => {
+			if (!this.stageEl || !this.root) return;
+			const zoom = Number(game.documentZoom) || 1;
+			const vw = this.root.clientWidth || document.body.clientWidth || (window.innerWidth / zoom);
+			const vh = this.root.clientHeight || document.body.clientHeight || (window.innerHeight / zoom);
+			const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+			this.stageEl.style.transform = `scale(${scale})`;
+		};
+		this.updateScale();
+		this.onResize = () => this.updateScale();
+		window.addEventListener('resize', this.onResize);
+		if (typeof ResizeObserver === 'function') {
+			this.resizeObserver = new ResizeObserver(() => this.updateScale());
+			this.resizeObserver.observe(this.root);
+		}
+
+		this.onKeyDown = ev => {
+			if (ev.key === 'Escape' && this.activeOverlay) {
+				ev.preventDefault();
+				this.closeOverlay();
+			} else if (ev.altKey && (ev.key === 's' || ev.key === 'S')) {
+				ev.preventDefault();
+				this.openSettingsDrawer();
+			}
+		};
+		window.addEventListener('keydown', this.onKeyDown);
+
+		this.initAudio();
+		await this.loadAndRenderTheme(this.theme);
+	}
+
+	async loadAndRenderTheme(themeName) {
+		const validTheme = LOBBY_THEMES.includes(themeName) ? themeName : LOBBY_THEMES[0];
+		this.theme = validTheme;
+		const base = getLobbyBase();
+		const themeBase = `${base}themes/${encodeURIComponent(validTheme)}/`;
+		const spBase = `${base}sprites/`;
+
+		this.bgEl.style.backgroundImage = `url("${themeBase}bg.jpg")`;
+
+		try {
+			const [uiAtlas, modeAtlas, vipAtlas, lightAtlas, btnAtlas] = await Promise.all([
+				loadAtlas(`ui:${validTheme}`, `${themeBase}ui.png`, `${themeBase}ui.json`),
+				loadAtlas('mode', `${spBase}mode.png`, `${spBase}mode.json`),
+				loadAtlas('vip', `${spBase}vip.png`, `${spBase}vip.json`),
+				loadAtlas('light', `${spBase}light.png`, `${spBase}light.json`),
+				loadAtlas('btn', `${spBase}btn.png`, `${spBase}btn.json`),
+			]);
+			this.atlases = { ui: uiAtlas, mode: modeAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas };
+			this.renderStage();
+		} catch (err) {
+			console.error('[SHOUSHA-LOBBY] 加载大厅图集失败:', err);
+			this.renderFallbackStage();
+		}
+	}
+
+	renderStage() {
+		if (!this.stageEl || !this.atlases) return;
+		const { ui: uiAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas } = this.atlases;
+		const base = getLobbyBase();
+		this.stageEl.innerHTML = '';
+
+		// ---- 顶部栏 ----
+		const top = document.createElement('div');
+		top.className = 'sl-layer sl-layer-top';
+
+		const pica = document.createElement('img');
+		pica.src = `${base}sprites/avatar.png`;
+		pica.alt = '';
+		pica.draggable = false;
+		pica.style.cssText = `position:absolute;left:${UI_LAYOUT.pica.x}px;top:${UI_LAYOUT.pica.y}px;width:72px;height:72px;border-radius:10px;object-fit:cover;transform:translate(-50%,-50%);pointer-events:none;`;
+		top.appendChild(pica);
+
+		const guan = createSpriteEl(uiAtlas, 'guan', UI_LAYOUT.guan);
+		if (guan) top.appendChild(guan);
+
+		const avatarFrame = createSpriteEl(uiAtlas, 'avatar', UI_LAYOUT.avatar, {
+			clickable: true,
+			title: '大厅与将池设置 (Alt+S)',
+			onClick: () => {
+				this.playSfx('MidButton.mp3');
+				this.openSettingsDrawer();
+			},
+		});
+		if (avatarFrame) top.appendChild(avatarFrame);
+
+		// 昵称与等级
+		const nickname = lib.config?.connect_nickname || '无名玩家';
+		const nameEl = document.createElement('div');
+		nameEl.className = 'sl-text';
+		nameEl.textContent = nickname;
+		nameEl.style.cssText = 'left:162px;top:2px;font-size:15px;font-weight:700;color:#d6d0c4;';
+		top.appendChild(nameEl);
+
+		const lvEl = document.createElement('div');
+		lvEl.className = 'sl-text';
+		lvEl.textContent = 'Lv220';
+		lvEl.style.cssText = 'left:247px;top:3px;font-size:13px;font-weight:700;color:#e5b63b;';
+		top.appendChild(lvEl);
+
+		// 24 盏点将灯（16 + 8）
+		for (let i = 0; i < LIGHT_NAMES.length; i++) {
+			const ln = LIGHT_NAMES[i];
+			const lx = i <= 15 ? 224 + 24 * i : 24 * i - 160;
+			const ly = i <= 15 ? 50 : 73;
+			const frameKey = LIGHT_SINGLE_FRAME.has(ln) ? ln : `${ln}_00`;
+			const lEl = createSpriteEl(lightAtlas, frameKey, { x: lx, y: ly, scale: 0.29 });
+			if (lEl) {
+				if (LIGHT_SINGLE_FRAME.has(ln)) lEl.style.opacity = '0.58';
+				top.appendChild(lEl);
+			}
+		}
+
+		const pNan = createSpriteEl(uiAtlas, 'player_nan', UI_LAYOUT.player_nan);
+		if (pNan) top.appendChild(pNan);
+
+		const lvlup = createSpriteEl(uiAtlas, 'lvlup', UI_LAYOUT.lvlup);
+		if (lvlup) top.appendChild(lvlup);
+
+		const guanIco = createSpriteEl(uiAtlas, '大元帅', UI_LAYOUT.dayuanshuai, {
+			clickable: true,
+			title: '将池与扩展武将包',
+			onClick: () => {
+				this.playSfx('MidButton.mp3');
+				this.openSettingsDrawer();
+			},
+		});
+		if (guanIco) top.appendChild(guanIco);
+
+		const vipbg1 = createSpriteEl(uiAtlas, 'vipbg1', UI_LAYOUT.vipbg1);
+		if (vipbg1) top.appendChild(vipbg1);
+
+		const vipV7 = createSpriteEl(vipAtlas, 'vip_v7', { x: 416.6, y: 18, scale: 0.47 });
+		if (vipV7) top.appendChild(vipV7);
+
+		const vipbg2 = createSpriteEl(uiAtlas, 'vipbg2', UI_LAYOUT.vipbg2);
+		if (vipbg2) top.appendChild(vipbg2);
+
+		const yuanbao = document.createElement('div');
+		yuanbao.className = 'sl-text';
+		yuanbao.textContent = '20000';
+		yuanbao.style.cssText = 'left:595px;top:9px;font-size:17px;font-weight:700;color:#dfd7c6;';
+		top.appendChild(yuanbao);
+
+		// 右上 4 个圆底功能钮
+		for (let i = 0; i <= 3; i++) {
+			const rbg = createSpriteEl(uiAtlas, 'rightbg', {
+				x: UI_LAYOUT.rightbg0.x + i * 64,
+				y: UI_LAYOUT.rightbg0.y,
+				scale: UI_LAYOUT.rightbg0.scale,
+			});
+			if (rbg) top.appendChild(rbg);
+		}
+
+		const yuka = createSpriteEl(btnAtlas, 'yukasaoguang_00000', UI_LAYOUT.yukasaoguang, {
+			clickable: true,
+			title: '快速进入上次模式',
+			onClick: () => {
+				const lastMode = lib.config?.mode || 'identity';
+				this.playSfx('QuickStart.mp3');
+				this.enterMode(lastMode, null, null);
+			},
+		});
+		if (yuka) top.appendChild(yuka);
+
+		const right2 = createSpriteEl(uiAtlas, 'right2', UI_LAYOUT.right2, {
+			clickable: true,
+			title: '切换大厅主题',
+			onClick: () => this.cycleTheme(),
+		});
+		if (right2) top.appendChild(right2);
+
+		const right3 = createSpriteEl(uiAtlas, 'right3', UI_LAYOUT.right3, {
+			clickable: true,
+			title: '大厅音乐开关',
+			onClick: () => this.toggleMusic(),
+		});
+		if (right3) top.appendChild(right3);
+
+		const right44 = createSpriteEl(uiAtlas, 'right44', UI_LAYOUT.right44, {
+			clickable: true,
+			title: '设置与武将包管理',
+			onClick: () => {
+				this.playSfx('Menu.mp3');
+				this.openSettingsDrawer();
+			},
+		});
+		if (right44) top.appendChild(right44);
+
+		// ---- 左侧竖栏 ----
+		const left = document.createElement('div');
+		left.className = 'sl-layer sl-layer-left';
+
+		const leftlong = createSpriteEl(uiAtlas, 'leftlong', UI_LAYOUT.leftlong);
+		if (leftlong) left.appendChild(leftlong);
+
+		const leftActions = [
+			{ frame: 'left1', pos: UI_LAYOUT.left1, title: '切换大厅主题', fn: () => this.cycleTheme() },
+			{ frame: 'left2', pos: UI_LAYOUT.left2, title: '将池与扩展武将包', fn: () => this.openSettingsDrawer() },
+			{ frame: 'left3', pos: UI_LAYOUT.left3, title: '挑战 / 乱斗模式', fn: () => this.openModeSelect('supreme') },
+			{ frame: 'left4', pos: UI_LAYOUT.left4, title: '大厅音乐开关', fn: () => this.toggleMusic() },
+		];
+		for (const item of leftActions) {
+			const el = createSpriteEl(uiAtlas, item.frame, item.pos, {
+				clickable: true,
+				title: item.title,
+				onClick: () => {
+					this.playSfx('TinyButton.mp3');
+					item.fn();
+				},
+			});
+			if (el) left.appendChild(el);
+		}
+
+		// ---- 中间 4 大模式卡 ----
+		const center = document.createElement('div');
+		center.className = 'sl-layer sl-layer-center';
+
+		const modeCards = [
+			{ frame: 'mode1', pos: UI_LAYOUT.mode1, cat: 'classic', delay: 0.04, title: '经典场：身份 / 国战' },
+			{ frame: 'mode2', pos: UI_LAYOUT.mode2, cat: 'rank', delay: 0.1, title: '排位赛：2V2 / 3V3 / 单挑' },
+			{ frame: 'mode3', pos: UI_LAYOUT.mode3, cat: 'free', delay: 0.15, title: '自由场：联机 / 自由身份 / 战棋' },
+			{ frame: 'mode4', pos: UI_LAYOUT.mode4, cat: 'supreme', delay: 0.2, title: '至尊场：乱斗 / 挑战 / 塔防' },
+		];
+		for (const mc of modeCards) {
+			const el = createSpriteEl(uiAtlas, mc.frame, mc.pos, {
+				clickable: true,
+				className: 'sl-mode-card',
+				title: mc.title,
+				onClick: () => {
+					this.playSfx('PopUp.mp3');
+					this.openModeSelect(mc.cat);
+				},
+			});
+			if (el) {
+				el.style.animationDelay = `${mc.delay}s`;
+				center.appendChild(el);
+			}
+		}
+
+		// ---- 右侧活动栏 ----
+		const right = document.createElement('div');
+		right.className = 'sl-layer sl-layer-right';
+
+		const rightacbg = createSpriteEl(uiAtlas, 'rightacbg', UI_LAYOUT.rightacbg, {
+			clickable: true,
+			title: '太虚 / 挑战模式',
+			onClick: () => {
+				this.playSfx('PopUp.mp3');
+				this.openModeSelect('supreme');
+			},
+		});
+		if (rightacbg) right.appendChild(rightacbg);
+
+		const taixu = document.createElement('img');
+		taixu.src = `${base}sprites/taixu.png`;
+		taixu.alt = '太虚幻境';
+		taixu.draggable = false;
+		taixu.title = '挑战模式（太虚幻境）';
+		taixu.className = 'sl-clickable';
+		taixu.style.cssText = `position:absolute;left:${UI_LAYOUT.riactive.x}px;top:${UI_LAYOUT.riactive.y}px;width:72px;height:auto;transform:translate(-50%,-50%);`;
+		taixu.addEventListener('click', ev => {
+			ev.stopPropagation();
+			this.playSfx('PopUp.mp3');
+			this.openModeSelect('supreme');
+		});
+		right.appendChild(taixu);
+
+		const ro2 = createSpriteEl(uiAtlas, 'ro2', UI_LAYOUT.ro2, {
+			clickable: true,
+			title: '切换牌桌与卡牌皮肤',
+			onClick: () => {
+				this.playSfx('MidButton.mp3');
+				this.openSettingsDrawer();
+			},
+		});
+		if (ro2) right.appendChild(ro2);
+
+		const czg = createSpriteEl(btnAtlas, 'czg_00', UI_LAYOUT.czg, {
+			clickable: true,
+			title: '藏珍阁 · 皮肤典藏',
+			onClick: () => {
+				this.playSfx('MidButton.mp3');
+				openShoushaGallery({ mode: 'skins' });
+			},
+		});
+		if (czg) right.appendChild(czg);
+
+		// ---- 底部栏 ----
+		const under = document.createElement('div');
+		under.className = 'sl-layer sl-layer-under';
+
+		const say = createSpriteEl(uiAtlas, 'say', UI_LAYOUT.say, {
+			clickable: true,
+			scaleX: 1.17,
+			scaleY: 1.15,
+			title: '点击切换大厅主题',
+			onClick: () => this.cycleTheme(),
+		});
+		if (say) under.appendChild(say);
+
+		const actbk = createSpriteEl(uiAtlas, 'actbk', UI_LAYOUT.actbk);
+		if (actbk) under.appendChild(actbk);
+
+		const uactive1 = createSpriteEl(uiAtlas, 'uactive1', UI_LAYOUT.uactive1, {
+			clickable: true,
+			title: '欢乐斗地主',
+			onClick: () => {
+				this.playSfx('PopUp.mp3');
+				this.openModeSelect('doudizhu');
+			},
+		});
+		if (uactive1) under.appendChild(uactive1);
+
+		const actak = createSpriteEl(uiAtlas, 'actak', UI_LAYOUT.actak);
+		if (actak) under.appendChild(actak);
+
+		const activeea = createSpriteEl(uiAtlas, 'activeea', UI_LAYOUT.activeea, {
+			clickable: true,
+			title: '活动场：乱斗 / 挑战',
+			onClick: () => {
+				this.playSfx('PopUp.mp3');
+				this.openModeSelect('supreme');
+			},
+		});
+		if (activeea) under.appendChild(activeea);
+
+		for (let i = 0; i <= 5; i++) {
+			const rbg = createSpriteEl(uiAtlas, 'rightbg', {
+				x: UI_LAYOUT.rightbg0.x + (i * 78.3 - 284.5),
+				y: 7.5,
+				scale: 0.65,
+			});
+			if (rbg) under.appendChild(rbg);
+		}
+
+		const underItems = [
+			{ atlas: uiAtlas, frame: 'under1', pos: UI_LAYOUT.under1, title: '主题切换', fn: () => this.cycleTheme() },
+			{ atlas: btnAtlas, frame: 'shop_0', pos: UI_LAYOUT.shop, title: '卡牌皮肤与牌桌设置', fn: () => this.openSettingsDrawer() },
+			{ atlas: uiAtlas, frame: 'under3', pos: UI_LAYOUT.under3, title: '将池与扩展武将包', fn: () => this.openSettingsDrawer() },
+			{ atlas: uiAtlas, frame: 'under4', pos: UI_LAYOUT.under4, title: '欢乐斗地主', fn: () => this.openModeSelect('doudizhu') },
+			{ atlas: uiAtlas, frame: 'under5', pos: UI_LAYOUT.under5, title: '皮肤典藏 · 查看全部皮肤', fn: () => openShoushaGallery({ mode: 'skins' }) },
+			{ atlas: uiAtlas, frame: 'under6', pos: UI_LAYOUT.under6, title: '武将图鉴 · 查看全部武将', fn: () => openShoushaGallery({ mode: 'characters' }) },
+		];
+		for (const uiItem of underItems) {
+			const el = createSpriteEl(uiItem.atlas, uiItem.frame, uiItem.pos, {
+				clickable: true,
+				title: uiItem.title,
+				onClick: () => {
+					this.playSfx('TinyButton.mp3');
+					uiItem.fn();
+				},
+			});
+			if (el) under.appendChild(el);
+		}
+
+		const menu1 = createSpriteEl(uiAtlas, 'menu1', { x: 1052, y: 0.5, scale: 0.7 }, {
+			clickable: true,
+			scaleX: 0.72,
+			scaleY: 0.7,
+			title: '大厅快捷菜单 (Alt+S)',
+			onClick: () => {
+				this.playSfx('Menu.mp3');
+				this.openSettingsDrawer();
+			},
+		});
+		if (menu1) under.appendChild(menu1);
+
+		this.stageEl.append(center, left, right, top, under);
+	}
+
+	renderFallbackStage() {
+		if (!this.stageEl) return;
+		this.stageEl.innerHTML = '';
+		const box = document.createElement('div');
+		box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:#f7df9d;';
+		const h = document.createElement('div');
+		h.textContent = '三国杀 · 手杀主大厅';
+		h.style.cssText = 'font-size:32px;font-weight:800;letter-spacing:4px;';
+		const row = document.createElement('div');
+		row.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;justify-content:center;';
+		for (const [label, mode, sub] of [
+			['经典场·身份', 'identity', 'normal'],
+			['国战', 'guozhan', 'normal'],
+			['排位赛·2V2', 'versus', 'two'],
+			['欢乐斗地主', 'doudizhu', 'normal'],
+		]) {
+			const b = document.createElement('button');
+			b.className = 'sl-chip is-active';
+			b.textContent = label;
+			b.style.padding = '12px 22px';
+			b.onclick = () => this.enterMode(mode, sub, null);
+			row.appendChild(b);
+		}
+		box.append(h, row);
+		this.stageEl.appendChild(box);
+	}
+
+	closeOverlay() {
+		if (this.activeOverlay) {
+			this.activeOverlay.remove();
+			this.activeOverlay = null;
+		}
+	}
+
+	showToast(msg) {
+		if (!this.shadow) return;
+		const old = this.shadow.querySelector('.sl-toast');
+		if (old) old.remove();
+		const el = document.createElement('div');
+		el.className = 'sl-toast';
+		el.textContent = msg;
+		this.shadow.appendChild(el);
+		setTimeout(() => {
+			if (el.isConnected) el.remove();
+		}, 1800);
+	}
+
+	async cycleTheme() {
+		this.playSfx('MidButton.mp3');
+		const idx = LOBBY_THEMES.indexOf(this.theme);
+		const next = LOBBY_THEMES[(idx + 1) % LOBBY_THEMES.length];
+		saveCfg(THEME_CFG_KEY, next);
+		await this.loadAndRenderTheme(next);
+		this.showToast(`已切换大厅主题：${next}`);
+	}
+
+	openModeSelect(categoryKey) {
+		this.closeOverlay();
+		const cat = getModeCategories()[categoryKey];
+		if (!cat) return;
+
+		const base = getLobbyBase();
+		const modeAtlas = this.atlases?.mode;
+		const uiAtlas = this.atlases?.ui;
+
+		let selected = cat.options[0];
+
+		const overlay = document.createElement('div');
+		overlay.className = 'sl-overlay';
+		overlay.addEventListener('click', ev => {
+			if (ev.target === overlay) {
+				this.playSfx('TinyButton.mp3');
+				this.closeOverlay();
+			}
+		});
+
+		const panel = document.createElement('div');
+		panel.className = 'sl-sec-panel';
+
+		const secBgData = extractFrame(modeAtlas, 'modesecbg');
+		if (secBgData) {
+			const bgImg = document.createElement('img');
+			bgImg.className = 'sl-sec-bg-img';
+			bgImg.src = secBgData.url;
+			bgImg.alt = '';
+			panel.appendChild(bgImg);
+		}
+
+		// 左侧子模式选项
+		const left = document.createElement('div');
+		left.className = 'sl-sec-left';
+
+		const titleFrame = cat.titleFrame ? extractFrame(modeAtlas, cat.titleFrame) : null;
+		if (titleFrame) {
+			const tImg = document.createElement('img');
+			tImg.className = 'sl-sec-title-img';
+			tImg.src = titleFrame.url;
+			tImg.alt = cat.fallbackTitle;
+			left.appendChild(tImg);
+		} else {
+			const tDiv = document.createElement('div');
+			tDiv.className = 'sl-sec-title-text';
+			tDiv.textContent = cat.fallbackTitle;
+			left.appendChild(tDiv);
+		}
+
+		const optWrap = document.createElement('div');
+		optWrap.className = 'sl-sec-options';
+		const descEl = document.createElement('div');
+		descEl.className = 'sl-sec-desc';
+		descEl.textContent = selected.desc;
+
+		const onFrame = extractFrame(modeAtlas, 'modesecon');
+		const offFrame = extractFrame(modeAtlas, 'modesecoff');
+		const optRefs = [];
+
+		const syncSelection = () => {
+			for (const ref of optRefs) {
+				const active = ref.opt.id === selected.id;
+				ref.btn.classList.toggle('is-selected', active);
+				if (ref.bgEl && onFrame && offFrame) {
+					ref.bgEl.src = active ? onFrame.url : offFrame.url;
+				}
+			}
+			descEl.textContent = selected.desc;
+		};
+
+		for (const opt of cat.options) {
+			const btn = document.createElement('button');
+			btn.className = 'sl-sec-opt';
+			btn.type = 'button';
+
+			let bgEl = null;
+			if (onFrame && offFrame) {
+				bgEl = document.createElement('img');
+				bgEl.className = 'sl-sec-opt-bg';
+				bgEl.alt = '';
+				bgEl.src = opt.id === selected.id ? onFrame.url : offFrame.url;
+				btn.appendChild(bgEl);
+			}
+
+			const fgData = opt.frame ? extractFrame(modeAtlas, opt.frame) : null;
+			if (fgData) {
+				const fg = document.createElement('img');
+				fg.className = 'sl-sec-opt-fg';
+				fg.src = fgData.url;
+				fg.alt = opt.label;
+				btn.appendChild(fg);
+			} else {
+				const lbl = document.createElement('span');
+				lbl.className = 'sl-sec-opt-label';
+				lbl.textContent = opt.label;
+				btn.appendChild(lbl);
+			}
+
+			btn.addEventListener('click', () => {
+				this.playSfx('TinyButton.mp3');
+				selected = opt;
+				syncSelection();
+			});
+
+			optRefs.push({ opt, btn, bgEl });
+			optWrap.appendChild(btn);
+		}
+		syncSelection();
+		left.append(optWrap, descEl);
+
+		// 右侧原画展示
+		const right = document.createElement('div');
+		right.className = 'sl-sec-right';
+		const art = document.createElement('img');
+		art.className = 'sl-sec-art';
+		art.src = `${base}${cat.artFile}`;
+		art.alt = '';
+		const artMask = document.createElement('div');
+		artMask.className = 'sl-sec-art-mask';
+		right.append(art, artMask);
+
+		// 右上关闭按钮
+		const closeBtn = document.createElement('button');
+		closeBtn.className = 'sl-sec-close';
+		closeBtn.type = 'button';
+		closeBtn.title = '返回大厅 (Esc)';
+		const closeData = extractFrame(uiAtlas, 'rzclose');
+		if (closeData) {
+			const cImg = document.createElement('img');
+			cImg.src = closeData.url;
+			cImg.alt = '返回';
+			closeBtn.appendChild(cImg);
+		} else {
+			closeBtn.classList.add('sl-sec-close-fallback');
+			closeBtn.textContent = '返回';
+		}
+		closeBtn.addEventListener('click', () => {
+			this.playSfx('TinyButton.mp3');
+			this.closeOverlay();
+		});
+
+		// 金色开始游戏按钮
+		const startBtn = document.createElement('button');
+		startBtn.className = 'sl-start-btn';
+		startBtn.type = 'button';
+		startBtn.textContent = '开始游戏';
+		startBtn.addEventListener('click', () => {
+			this.playSfx('QuickStart.mp3');
+			this.enterMode(selected.mode, selected.submode, selected.playerNumber || null);
+		});
+
+		panel.append(left, right, closeBtn, startBtn);
+		overlay.appendChild(panel);
+		this.shadow.appendChild(overlay);
+		this.activeOverlay = overlay;
+	}
+
+	openSettingsDrawer() {
+		this.closeOverlay();
+
+		const overlay = document.createElement('div');
+		overlay.className = 'sl-overlay';
+		overlay.addEventListener('click', ev => {
+			if (ev.target === overlay) this.closeOverlay();
+		});
+
+		const box = document.createElement('div');
+		box.className = 'sl-settings';
+
+		const head = document.createElement('div');
+		head.className = 'sl-set-head';
+		const title = document.createElement('div');
+		title.className = 'sl-set-title';
+		title.textContent = '手杀大厅设置 · 主题与扩展武将包';
+		const close = document.createElement('button');
+		close.className = 'sl-chip';
+		close.textContent = '关闭';
+		close.onclick = () => this.closeOverlay();
+		head.append(title, close);
+		box.appendChild(head);
+
+		// 1. 大厅主题
+		const themeSec = document.createElement('div');
+		themeSec.className = 'sl-set-sec';
+		const tLabel = document.createElement('div');
+		tLabel.className = 'sl-set-label';
+		tLabel.textContent = '大厅主题（即时切换）';
+		const tGrid = document.createElement('div');
+		tGrid.className = 'sl-set-grid';
+		const themeBtns = [];
+		for (const tn of LOBBY_THEMES) {
+			const b = document.createElement('button');
+			b.className = 'sl-chip';
+			if (tn === this.theme) b.classList.add('is-active');
+			b.textContent = tn;
+			b.onclick = async () => {
+				this.playSfx('TinyButton.mp3');
+				saveCfg(THEME_CFG_KEY, tn);
+				await this.loadAndRenderTheme(tn);
+				for (const item of themeBtns) item.b.classList.toggle('is-active', item.tn === tn);
+			};
+			themeBtns.push({ tn, b });
+			tGrid.appendChild(b);
+		}
+		themeSec.append(tLabel, tGrid);
+		box.appendChild(themeSec);
+
+		// 1.5 界面缩放快捷切换（默认 150% 标准）
+		const zoomSec = document.createElement('div');
+		zoomSec.className = 'sl-set-sec';
+		const zLabel = document.createElement('div');
+		zLabel.className = 'sl-set-label';
+		zLabel.textContent = '界面缩放（即时生效）';
+		const zGrid = document.createElement('div');
+		zGrid.className = 'sl-set-grid';
+		const curZoom = String(lib.config?.ui_zoom || '150%');
+		const zoomBtns = [];
+		for (const zOpt of [
+			{ val: '100%', label: '100%' },
+			{ val: '125%', label: '125%' },
+			{ val: '150%', label: '150% 推荐' },
+			{ val: '175%', label: '175%' },
+		]) {
+			const b = document.createElement('button');
+			b.className = 'sl-chip';
+			if (curZoom === zOpt.val) b.classList.add('is-active');
+			b.textContent = zOpt.label;
+			b.onclick = () => {
+				saveCfg('ui_zoom', zOpt.val);
+				const num = Number.parseInt(zOpt.val, 10) || 150;
+				game.documentZoom = (game.deviceZoom || 1) * (num / 100);
+				if (typeof ui?.updatez === 'function') ui.updatez();
+				if (Array.isArray(lib.onresize)) {
+					lib.onresize.forEach(fn => {
+						if (typeof fn === 'function') fn();
+					});
+				}
+				this.updateScale();
+				for (const item of zoomBtns) item.b.classList.toggle('is-active', item.val === zOpt.val);
+				this.showToast(`已切换界面缩放：${zOpt.val}`);
+			};
+			zoomBtns.push({ val: zOpt.val, b });
+			zGrid.appendChild(b);
+		}
+		zoomSec.append(zLabel, zGrid);
+		box.appendChild(zoomSec);
+
+		// 2. 牌桌背景
+		const bgSec = document.createElement('div');
+		bgSec.className = 'sl-set-sec';
+		const bgLabel = document.createElement('div');
+		bgLabel.className = 'sl-set-label';
+		bgLabel.textContent = '对局牌桌背景';
+		const bgGrid = document.createElement('div');
+		bgGrid.className = 'sl-set-grid';
+		const curBg = lib.config?.image_background || 'ol_bg';
+		const bgBtns = [];
+		for (const bg of TABLE_BACKGROUNDS) {
+			const b = document.createElement('button');
+			b.className = 'sl-chip';
+			if (curBg === bg.id) b.classList.add('is-active');
+			b.textContent = bg.label;
+			b.onclick = () => {
+				saveCfg('image_background', bg.id);
+				for (const item of bgBtns) item.b.classList.toggle('is-active', item.id === bg.id);
+				this.showToast(`已设置牌桌背景：${bg.label}`);
+			};
+			bgBtns.push({ id: bg.id, b });
+			bgGrid.appendChild(b);
+		}
+		bgSec.append(bgLabel, bgGrid);
+		box.appendChild(bgSec);
+
+		// 3. 卡牌皮肤
+		const cardSec = document.createElement('div');
+		cardSec.className = 'sl-set-sec';
+		const cLabel = document.createElement('div');
+		cLabel.className = 'sl-set-label';
+		cLabel.textContent = '手牌皮肤风格';
+		const cGrid = document.createElement('div');
+		cGrid.className = 'sl-set-grid';
+		const skinKey = `extension_${EXT_NAME}_cardPrettify`;
+		const curSkin = lib.config?.[skinKey] || 'gold';
+		const cBtns = [];
+		for (const cs of CARD_SKINS) {
+			const b = document.createElement('button');
+			b.className = 'sl-chip';
+			if (curSkin === cs.id) b.classList.add('is-active');
+			b.textContent = cs.label;
+			b.onclick = () => {
+				saveCfg(skinKey, cs.id);
+				if (cs.id === 'gold') {
+					saveCfg(`extension_${EXT_NAME}_cardkmh`, 'kuang1');
+					saveCfg(`extension_${EXT_NAME}_cardbj`, 'kb4');
+				}
+				for (const item of cBtns) item.b.classList.toggle('is-active', item.id === cs.id);
+				this.showToast(`已选择手牌皮肤：${cs.label}`);
+			};
+			cBtns.push({ id: cs.id, b });
+			cGrid.appendChild(b);
+		}
+		cardSec.append(cLabel, cGrid);
+		box.appendChild(cardSec);
+
+		// 4. 第三方扩展武将包开关
+		const discovered = discoverThirdPartyPacks();
+		const enabledSet = new Set(getEnabledThirdParty(discovered));
+		const extSec = document.createElement('div');
+		extSec.className = 'sl-set-sec';
+		const eLabel = document.createElement('div');
+		eLabel.className = 'sl-set-label';
+		eLabel.textContent = `第三方扩展武将包（已识别 ${discovered.length} 个，勾选后进局生效）`;
+		const eWrap = document.createElement('div');
+		eWrap.className = 'sl-check-list';
+		if (discovered.length === 0) {
+			const empty = document.createElement('span');
+			empty.style.cssText = 'font-size:12px;opacity:0.75;';
+			empty.textContent = '暂未检测到第三方武将包。';
+			eWrap.appendChild(empty);
+		} else {
+			for (const packId of discovered) {
+				const lbl = document.createElement('label');
+				lbl.className = 'sl-check-item';
+				const cb = document.createElement('input');
+				cb.type = 'checkbox';
+				cb.checked = enabledSet.has(packId);
+				cb.onchange = () => {
+					if (cb.checked) enabledSet.add(packId);
+					else enabledSet.delete(packId);
+					saveCfg(`extension_${EXT_NAME}_enabledThirdParty`, [...enabledSet]);
+				};
+				const txt = document.createElement('span');
+				txt.textContent = lib.translate?.[`${packId}_character_config`] || lib.translate?.[packId] || packId;
+				lbl.append(cb, txt);
+				eWrap.appendChild(lbl);
+			}
+		}
+		extSec.append(eLabel, eWrap);
+		box.appendChild(extSec);
+
+		// 5. 大厅音乐与启动选项
+		const optSec = document.createElement('div');
+		optSec.className = 'sl-set-sec';
+		const oLabel = document.createElement('div');
+		oLabel.className = 'sl-set-label';
+		oLabel.textContent = '音乐与启动偏好';
+		const oWrap = document.createElement('div');
+		oWrap.className = 'sl-check-list';
+
+		const bgmLbl = document.createElement('label');
+		bgmLbl.className = 'sl-check-item';
+		const bgmCb = document.createElement('input');
+		bgmCb.type = 'checkbox';
+		bgmCb.checked = lib.config?.[MUSIC_CFG_KEY] !== false;
+		bgmCb.onchange = () => {
+			saveCfg(MUSIC_CFG_KEY, bgmCb.checked);
+			this.applyMusicState(bgmCb.checked);
+		};
+		const bgmTxt = document.createElement('span');
+		bgmTxt.textContent = '播放大厅背景音乐';
+		bgmLbl.append(bgmCb, bgmTxt);
+
+		const splashLbl = document.createElement('label');
+		splashLbl.className = 'sl-check-item';
+		const splashCb = document.createElement('input');
+		splashCb.type = 'checkbox';
+		splashCb.checked = lib.config?.show_splash !== 'off';
+		splashCb.onchange = () => {
+			saveCfg('show_splash', splashCb.checked ? 'init' : 'off');
+			this.showToast(splashCb.checked ? '下次启动将显示手杀主大厅' : '已关闭启动时显示大厅（仍可在局内返回）');
+		};
+		const splashTxt = document.createElement('span');
+		splashTxt.textContent = '每次启动显示手杀主大厅';
+		splashLbl.append(splashCb, splashTxt);
+
+		oWrap.append(bgmLbl, splashLbl);
+		optSec.append(oLabel, oWrap);
+		box.appendChild(optSec);
+
+		const foot = document.createElement('div');
+		foot.className = 'sl-set-foot';
+		const enterNow = document.createElement('button');
+		enterNow.className = 'sl-chip is-active';
+		enterNow.textContent = '进入上次模式';
+		enterNow.onclick = () => {
+			this.playSfx('QuickStart.mp3');
+			this.enterMode(lib.config?.mode || 'identity', null, null);
+		};
+		foot.appendChild(enterNow);
+		box.appendChild(foot);
+
+		overlay.appendChild(box);
+		this.shadow.appendChild(overlay);
+		this.activeOverlay = overlay;
+	}
+
+	// ---------- 音频控制 ----------
+	initAudio() {
+		const enabled = lib.config?.[MUSIC_CFG_KEY] !== false;
+		const base = getLobbyBase();
+		const audio = new Audio(`${base}audio/outgame.mp3`);
+		audio.loop = true;
+		const vol = Number(lib.config?.volumn_background ?? 8);
+		audio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.55));
+		this.bgmAudio = audio;
+
+		const tryPlay = () => {
+			if (!this.bgmAudio || lib.config?.[MUSIC_CFG_KEY] === false || this.exiting) return;
+			this.bgmAudio.play().catch(() => {
+				// 浏览器自动播放策略阻止时等待首次点击恢复
+			});
+		};
+
+		this.onUnlockAudio = () => {
+			if (this.bgmAudio && this.bgmAudio.paused && lib.config?.[MUSIC_CFG_KEY] !== false && !this.exiting) {
+				tryPlay();
+			}
+		};
+		window.addEventListener('pointerdown', this.onUnlockAudio, { passive: true });
+		if (enabled) tryPlay();
+	}
+
+	applyMusicState(enabled) {
+		if (!this.bgmAudio) return;
+		if (enabled) {
+			const vol = Number(lib.config?.volumn_background ?? 8);
+			this.bgmAudio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.55));
+			this.bgmAudio.play().catch(() => {});
+		} else {
+			this.bgmAudio.pause();
+		}
+	}
+
+	toggleMusic() {
+		const next = lib.config?.[MUSIC_CFG_KEY] === false;
+		saveCfg(MUSIC_CFG_KEY, next);
+		this.applyMusicState(next);
+		this.showToast(next ? '已开启大厅音乐' : '已静音大厅音乐');
+	}
+
+	playSfx(fileName) {
+		try {
+			const vol = Number(lib.config?.volumn_audio ?? 8);
+			if (vol <= 0) return;
+			const sfx = new Audio(`${getLobbyBase()}audio/${fileName}`);
+			sfx.volume = Math.max(0, Math.min(1, (vol / 8) * 0.65));
+			sfx.play().catch(() => {});
+		} catch {
+			// 忽略音效播放异常
+		}
+	}
+
+	fadeOutAudio() {
+		const audio = this.bgmAudio;
+		if (!audio) return;
+		this.bgmAudio = null;
+		const startVol = audio.volume;
+		let step = 0;
+		const total = 8;
+		const timer = setInterval(() => {
+			step++;
+			audio.volume = Math.max(0, startVol * (1 - step / total));
+			if (step >= total) {
+				clearInterval(timer);
+				audio.pause();
+				audio.src = '';
+			}
+		}, 35);
+	}
+
+	// ---------- 进入对局 ----------
+	enterMode(mode, submode, playerNumber) {
+		if (this.exiting) return;
+		this.exiting = true;
+
+		if (submode) {
+			saveCfg(`${mode}_mode`, submode, mode);
+			saveCfg(`${mode}_mode`, submode);
+		}
+		if (lib.config?.mode_config) {
+			const modeCfg = (lib.config.mode_config[mode] ??= {});
+			const globalCfg = lib.config.mode_config.global;
+			if (globalCfg && typeof globalCfg === 'object') {
+				for (const key of Object.keys(globalCfg)) {
+					modeCfg[key] ??= globalCfg[key];
+				}
+			}
+			const modeDefaults = lib.mode?.[mode]?.config;
+			if (modeDefaults && typeof modeDefaults === 'object') {
+				for (const [key, item] of Object.entries(modeDefaults)) {
+					if (key === 'update' || !item || typeof item !== 'object' || !('init' in item)) continue;
+					modeCfg[key] ??= item.init;
+				}
+			}
+			if (mode === 'versus') {
+				modeCfg.free_choose ??= true;
+				modeCfg.change_choice ??= true;
+			}
+		}
+		if (playerNumber) {
+			saveCfg('player_number', String(playerNumber), mode);
+			saveCfg('player_number', String(playerNumber));
+		}
+
+		// 与官方 DefaultSplash.click 保持一致的布局切换逻辑
+		try {
+			if (game.layout !== 'mobile' && Array.isArray(lib.layoutfixed) && lib.layoutfixed.includes(mode)) {
+				game.layout = 'mobile';
+				if (ui?.css?.layout) {
+					ui.css.layout.href = `${lib.assetURL}layout/${game.layout}/layout.css`;
+				}
+			} else if (
+				game.layout === 'mobile' &&
+				lib.config?.layout !== 'mobile' &&
+				Array.isArray(lib.layoutfixed) &&
+				!lib.layoutfixed.includes(mode)
+			) {
+				game.layout = lib.config.layout;
+				if (ui?.css?.layout) {
+					ui.css.layout.href = game.layout === 'default' ? '' : `${lib.assetURL}layout/${game.layout}/layout.css`;
+				}
+			}
+		} catch {
+			// 忽略布局同步异常
+		}
+
+		this.fadeOutAudio();
+		if (typeof this.resolve === 'function') {
+			this.resolve(mode);
+		}
+	}
+
+	async dispose(node) {
+		this.closeOverlay();
+		if (this.onResize) window.removeEventListener('resize', this.onResize);
+		if (this.resizeObserver) {
+			this.resizeObserver.disconnect();
+			this.resizeObserver = null;
+		}
+		if (this.onKeyDown) window.removeEventListener('keydown', this.onKeyDown);
+		if (this.onUnlockAudio) window.removeEventListener('pointerdown', this.onUnlockAudio);
+		this.fadeOutAudio();
+
+		if (this.host) {
+			this.host.style.transition = 'opacity 0.28s ease';
+			this.host.style.opacity = '0';
+			await new Promise(resolve => setTimeout(resolve, 290));
+			this.host.remove();
+			this.host = null;
+		}
+		if (node && typeof node.remove === 'function') {
+			node.remove();
+		}
+		return true;
+	}
+
+	preview(node) {
+		const theme = encodeURIComponent(getCurrentTheme());
+		node.className = 'button character';
+		node.style.width = '200px';
+		node.style.height = `${(node.offsetWidth * 1080) / 2400}px`;
+		node.style.display = 'flex';
+		node.style.flexDirection = 'column';
+		node.style.alignItems = 'center';
+		node.style.backgroundSize = 'cover';
+		node.style.backgroundPosition = 'center';
+		node.style.backgroundImage = `url("${getLobbyBase()}themes/${theme}/bg.jpg")`;
+	}
+}
+
+export function registerShoushaLobbySplash() {
+	if (!Array.isArray(lib.onloadSplashes)) {
+		lib.onloadSplashes = [];
+	}
+	const existingIdx = lib.onloadSplashes.findIndex(item => item && item.id === LOBBY_SPLASH_ID);
+	const splash = new ShoushaLobbySplash();
+	if (existingIdx >= 0) {
+		lib.onloadSplashes.splice(existingIdx, 1);
+	}
+	// 放到首位，确保未显式指定 splash_style 时默认采用手杀主大厅
+	lib.onloadSplashes.unshift(splash);
+}
+
+export function returnToShoushaLobby() {
+	try {
+		if (lib.config?.show_splash === 'off') {
+			saveCfg('show_splash', 'init');
+		}
+		saveCfg('splash_style', LOBBY_SPLASH_ID);
+		localStorage.removeItem('show_splash_off');
+		localStorage.removeItem(`${lib.configprefix || ''}directstart`);
+	} catch {
+		// 忽略 localStorage 异常
+	}
+	if (game && typeof game.reload === 'function') {
+		game.reload();
+	}
+}
