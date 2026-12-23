@@ -44,6 +44,7 @@ const TABLE_BACKGROUNDS = [
 ];
 
 const CARD_SKINS = [
+	{ id: 'shousha', label: '手杀原版' },
 	{ id: 'gold', label: '手杀金卡' },
 	{ id: 'caise', label: '全彩卡牌' },
 	{ id: 'decade', label: '十周年卡面' },
@@ -2292,7 +2293,7 @@ class ShoushaLobbySplash {
 		const cGrid = document.createElement('div');
 		cGrid.className = 'sl-set-grid';
 		const skinKey = `extension_${EXT_NAME}_cardPrettify`;
-		const curSkin = lib.config?.[skinKey] || 'gold';
+		const curSkin = lib.config?.[skinKey] || 'shousha';
 		const cBtns = [];
 		for (const cs of CARD_SKINS) {
 			const b = document.createElement('button');
@@ -2301,7 +2302,9 @@ class ShoushaLobbySplash {
 			b.textContent = cs.label;
 			b.onclick = () => {
 				saveCfg(skinKey, cs.id);
-				if (cs.id === 'gold') {
+				if (cs.id === 'shousha') {
+					saveCfg(`extension_${EXT_NAME}_cardkmh`, 'off');
+				} else if (cs.id === 'gold') {
 					saveCfg(`extension_${EXT_NAME}_cardkmh`, 'kuang1');
 					saveCfg(`extension_${EXT_NAME}_cardbj`, 'kb4');
 				}

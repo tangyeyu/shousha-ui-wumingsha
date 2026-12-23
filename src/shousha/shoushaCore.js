@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.2.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.2.1，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -23,7 +23,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.2.0';
+const EXT_VERSION = '2.2.1';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -40,6 +40,7 @@ const PRESET_STYLE_SCHEMES = [
 ];
 
 const PRESET_CARD_SKINS = [
+  { id: 'shousha', label: '手杀原版' },
   { id: 'gold', label: '手杀金卡' },
   { id: 'caise', label: '全彩卡牌' },
   { id: 'decade', label: '十周年卡面' },
@@ -163,8 +164,8 @@ const SHOUSHA_STYLE_PRESET = {
   [`extension_${EXT_NAME}_dynamicSkin`]: true,
   [`extension_${EXT_NAME}_dynamicSkinOutcrop`]: true,
   [`extension_${EXT_NAME}_killEffect`]: true,
-  [`extension_${EXT_NAME}_cardPrettify`]: 'gold',
-  [`extension_${EXT_NAME}_cardkmh`]: 'kuang1',
+  [`extension_${EXT_NAME}_cardPrettify`]: 'shousha',
+  [`extension_${EXT_NAME}_cardkmh`]: 'off',
   [`extension_${EXT_NAME}_cardbj`]: 'kb4',
   [`extension_${EXT_NAME}_cardScale`]: '0.19',
   [`extension_${EXT_NAME}_discardScale`]: '0.14',
@@ -640,9 +641,11 @@ function openPanel() {
 
   const cardSec = createSection('手牌皮肤（点击后重启生效）');
   cardSec.appendChild(
-    createChoiceGrid(PRESET_CARD_SKINS, lib.config?.[`extension_${EXT_NAME}_cardPrettify`] || 'gold', (id) => {
+    createChoiceGrid(PRESET_CARD_SKINS, lib.config?.[`extension_${EXT_NAME}_cardPrettify`] || 'shousha', (id) => {
       saveCfg(`extension_${EXT_NAME}_cardPrettify`, id);
-      if (id === 'gold') {
+      if (id === 'shousha') {
+        saveCfg(`extension_${EXT_NAME}_cardkmh`, 'off');
+      } else if (id === 'gold') {
         saveCfg(`extension_${EXT_NAME}_cardkmh`, 'kuang1');
         saveCfg(`extension_${EXT_NAME}_cardbj`, 'kb4');
       }
@@ -1497,6 +1500,11 @@ export function initShoushaPrecontent() {
   }
   applyShoushaPreset(false);
   migrateLegacySkinPaths();
+  if (lib.config?.[`extension_${EXT_NAME}_shoushaCardMigratedV1`] !== true) {
+    saveCfg(`extension_${EXT_NAME}_cardPrettify`, 'shousha');
+    saveCfg(`extension_${EXT_NAME}_cardkmh`, 'off');
+    saveCfg(`extension_${EXT_NAME}_shoushaCardMigratedV1`, true);
+  }
   backfillModeConfig();
   if (Array.isArray(lib.onload2)) {
     lib.onload2.push(() => backfillModeConfig());

@@ -205,14 +205,43 @@
 	z-index: 8;
 }
 
-/* ---- 5. 提示条与确认弹窗清晰描边（去掉宽黑条避免压手牌与装备栏顶部边框） ---- */
+/* ---- 5. 提示条与确认弹窗清晰描边（去掉宽黑条避免压手牌与装备栏顶部边框，避免进度条压字） ---- */
+#jindutiaopl {
+	width: min(440px, 56%) !important;
+	left: 50% !important;
+	transform: translateX(-50%) !important;
+	bottom: calc(20% + 4px) !important;
+	z-index: 5 !important;
+}
+
 #arena.decadeUI > .hand-tip {
-	bottom: calc(20% + 12px) !important;
+	bottom: calc(20% + 26px) !important;
+	max-width: 88% !important;
+	text-align: center !important;
+	white-space: nowrap !important;
 	font-size: 16px !important;
 	letter-spacing: 1px;
 	padding: 0 8px !important;
 	background: transparent !important;
 	text-shadow: 0 1px 3px #000, 0 0 6px #000 !important;
+}
+
+/* 手气卡原版「免费换牌 / 换牌」贴图按钮 */
+#arena.decadeUI .lbtn-confirm > div.primary.shousha-lucky-ok {
+	background-image: none !important;
+	padding: 0 !important;
+	margin: 0 6px !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	transform: none !important;
+}
+
+#arena.decadeUI .lbtn-confirm > div.primary.shousha-lucky-ok > img.shousha-lucky-img {
+	display: block;
+	height: 50px;
+	width: auto;
+	pointer-events: none;
 }
 
 #arena.decadeUI > .hand-tip-info {

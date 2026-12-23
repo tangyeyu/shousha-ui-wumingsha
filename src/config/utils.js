@@ -99,6 +99,7 @@ export function parseInputValue(element, defaultVal, min, max, decimals = 0) {
  * @type {Array<{key: string, dir: string, label: string, extension: string}>}
  */
 export const cardSkinPresets = [
+	{ key: "shousha", dir: "shousha", label: "手杀原版", extension: "png" },
 	{ key: "online", dir: "online", label: "OL卡牌", extension: "jpg" },
 	{ key: "caise", dir: "caise", label: "彩色卡牌", extension: "webp" },
 	{ key: "decade", dir: "decade", label: "原十周年", extension: "png" },

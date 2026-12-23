@@ -74,14 +74,18 @@ class LuckyCardUI {
 		return typeof text === "string" ? text.replace(/<\/?.+?\/?>/g, "") : "";
 	}
 
-	/** 设置确认按钮文案为"换牌" */
-	static setupConfirmButton() {
+	/** 设置确认按钮为手杀原版「免费换牌 / 换牌」贴图按钮 */
+	static setupConfirmButton(freeChanges = 0) {
 		if (!ui.confirm?.childNodes?.length) return;
 		const btn = ui.confirm.childNodes[0];
 		if (btn?.link === "ok") {
-			btn.innerHTML = "手气换牌";
+			const extBase = window.decadeUIPath || `${lib.assetURL}extension/手杀原版UI/`;
+			const isFree = Number(freeChanges) > 0;
+			const imgName = isFree ? "huanpai.png" : "huanpai2.png";
+			const label = isFree ? "免费换牌" : "换牌";
+			btn.innerHTML = `<img draggable="false" class="shousha-lucky-img" src="${extBase}ui/assets/lbtn/uibutton/${imgName}" alt="${label}">`;
 			btn.classList.add("shousha-lucky-ok");
-			btn.title = "使用手气卡重新抽取初始手牌";
+			btn.title = isFree ? "免费重新抽取初始手牌" : "消耗手气卡重新抽取初始手牌";
 		}
 	}
 
@@ -93,9 +97,9 @@ class LuckyCardUI {
 	 */
 	static getPromptText(freeChanges, luckyCards) {
 		if (freeChanges > 0) {
-			return `手气卡 · 本场还可免费更换 <span style='color:#ffd56b'>${freeChanges} 次</span> 手牌（剩余 ${luckyCards} 张）`;
+			return `手气卡：还可免费换牌 <span style='color:#ffd56b'>${freeChanges} 次</span>（余 ${luckyCards} 张）`;
 		}
-		return `手气卡 · 每次更换消耗 1 张（剩余 <span style='color:#ffd56b'>${luckyCards}</span> 张）`;
+		return `手气卡：每次消耗 1 张（余 <span style='color:#ffd56b'>${luckyCards}</span> 张）`;
 	}
 
 	/**
@@ -313,7 +317,7 @@ async function cardChangeLoop(context) {
 		const dialog = LuckyCardUI.showDialog(promptText);
 
 		ui.create.confirm("oc");
-		LuckyCardUI.setupConfirmButton();
+		LuckyCardUI.setupConfirmButton(context.freeChanges);
 
 		// 等待玩家选择
 		const wantsChange = await waitForPlayerConfirm();
@@ -338,14 +342,6 @@ async function cardChangeLoop(context) {
 			// 玩家取消换牌
 			LuckyCardUI.cleanup(dialog);
 			game.me._start_cards = game.me.getCards("h");
-		playLuckySfx();
-		const handZone = game.me.node?.handcards1;
-		if (handZone && !document.body.classList.contains("shousha-low-perf")) {
-			handZone.style.filter = "brightness(1.22)";
-			setTimeout(() => {
-				if (handZone) handZone.style.filter = "";
-			}, 260);
-		}
 			break;
 		}
 	}

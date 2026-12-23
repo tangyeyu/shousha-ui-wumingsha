@@ -11,6 +11,7 @@ import { cardSkinMeta } from "../../config/utils.js";
  * @type {Object<string, string>}
  */
 const FALLBACK_MAP = {
+	shousha: "gold",
 	bingkele: "decade",
 	gold: "caise",
 };
