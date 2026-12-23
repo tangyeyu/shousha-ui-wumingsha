@@ -2,7 +2,10 @@
 import { lib, get, ui } from 'noname';
 
 const EXT_NAME = '手杀原版UI';
+const EXT_VERSION = '1.8.0';
 const CSS_ID = 'shousha-choose-style';
+
+let cachedHoverSfx = null;
 
 function getExtBase() {
 	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
@@ -13,7 +16,7 @@ function loadChooseStylesheet() {
 	const link = document.createElement('link');
 	link.id = CSS_ID;
 	link.rel = 'stylesheet';
-	link.href = `${getExtBase()}src/shousha/shousha-choose.css?v=${Date.now()}`;
+	link.href = `${getExtBase()}src/shousha/shousha-choose.css?v=${EXT_VERSION}`;
 	document.head.appendChild(link);
 }
 
@@ -21,9 +24,12 @@ function playHoverSfx() {
 	try {
 		const vol = Number(lib.config?.volumn_audio ?? 8);
 		if (vol <= 0) return;
-		const audio = new Audio(`${getExtBase()}assets/lobby/audio/TinyButton.mp3`);
-		audio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.25));
-		audio.play().catch(() => {});
+		if (!cachedHoverSfx) {
+			cachedHoverSfx = new Audio(`${getExtBase()}assets/lobby/audio/TinyButton.mp3`);
+		}
+		cachedHoverSfx.volume = Math.max(0, Math.min(1, (vol / 8) * 0.25));
+		cachedHoverSfx.currentTime = 0;
+		cachedHoverSfx.play().catch(() => {});
 	} catch {
 		// 忽略音效播放异常
 	}
@@ -200,6 +206,7 @@ function scanArena() {
 }
 
 export function initShoushaChooseChar() {
+	if (lib.config?.[`extension_${EXT_NAME}_chooseCharEnhance`] === false) return;
 	loadChooseStylesheet();
 
 	const tryAttach = () => {
@@ -211,8 +218,14 @@ export function initShoushaChooseChar() {
 		if (arenaEl.dataset.shoushaChooseObserver === '1') return;
 		arenaEl.dataset.shoushaChooseObserver = '1';
 
+		let rafPending = false;
 		const observer = new MutationObserver(() => {
-			scanArena();
+			if (rafPending) return;
+			rafPending = true;
+			requestAnimationFrame(() => {
+				rafPending = false;
+				scanArena();
+			});
 		});
 		observer.observe(arenaEl, {
 			childList: true,

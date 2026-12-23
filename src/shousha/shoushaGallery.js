@@ -1015,6 +1015,9 @@ function buildStyles() {
 	background: #231811;
 	overflow: hidden;
 	cursor: pointer;
+	contain: layout style paint;
+	content-visibility: auto;
+	contain-intrinsic-size: 132px 190px;
 	transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
 	box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55);
 }
@@ -1137,8 +1140,7 @@ function buildStyles() {
 .sg-detail-mask {
 	position: fixed;
 	inset: 0;
-	background: rgba(6, 4, 2, 0.78);
-	backdrop-filter: blur(4px);
+	background: radial-gradient(circle at 50% 42%, rgba(22, 14, 9, 0.72), rgba(6, 4, 2, 0.88));
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -2032,6 +2034,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				art.className = 'sg-card-art';
 				const img = document.createElement('img');
 				img.loading = 'lazy';
+				img.decoding = 'async';
 				img.alt = c.name;
 				img.src = eq ? `${getAssetBase()}${eq.relPath}` : c.defaultImg;
 				img.addEventListener('error', () => {
@@ -2118,6 +2121,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				art.className = 'sg-card-art';
 				const img = document.createElement('img');
 				img.loading = 'lazy';
+				img.decoding = 'async';
 				img.alt = sk.skinName;
 				img.src = sk.url;
 				bindAdaptiveImgPosition(img);

@@ -132,3 +132,29 @@ body.shousha-compact-topbar #system {
 	-webkit-clip-path: none !important;
 	border-radius: 0 0 8px 8px !important;
 }
+
+/* ---- 9. 极速省电模式：关闭重型滤镜、脉冲动画与多余过渡 ---- */
+body.shousha-low-perf #arena.decadeUI #handcards1 > .card {
+	transition: transform 0.06s linear !important;
+}
+
+body.shousha-low-perf #arena.decadeUI #handcards1 > .card:not(.selected):hover {
+	filter: none !important;
+	box-shadow: 0 0 0 1.5px rgba(255, 214, 112, 0.85) !important;
+}
+
+body.shousha-low-perf #arena.decadeUI #handcards1 > .card.selected {
+	filter: none !important;
+	box-shadow: 0 0 0 2px #ffe49a !important;
+}
+
+body.shousha-low-perf #arena.decadeUI .skill-control > div > .trigger,
+body.shousha-low-perf #arena.decadeUI .skill-control > div > .enable,
+body.shousha-low-perf #arena.decadeUI:not(.choose-character) > #dui-controls > .control > div {
+	transition: none !important;
+}
+
+body.shousha-low-perf *::before,
+body.shousha-low-perf *::after {
+	animation: none !important;
+}

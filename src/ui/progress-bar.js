@@ -25,7 +25,7 @@ const AI_TIMER_INTERVAL = 150;
 const RED_THRESHOLD = 395 / 3;
 
 /** @type {number} 检查间隔(毫秒) */
-const CHECK_INTERVAL = 100;
+const CHECK_INTERVAL = 200;
 
 // ==================== 工具函数 ====================
 
@@ -461,7 +461,45 @@ const setupWatcher = config => {
 		game.players.forEach(p => p !== game.me && showAI(p));
 	};
 
+	let lastPhasePlayer = null,
+		lastDiscardPlayer = null;
+
+	const checkTips = () => {
+		if (!game.players) return;
+
+		// 出牌阶段提示
+		const phase = _status.currentPhase;
+		if (phase && phase !== game.me && phase.isPhaseUsing?.()) {
+			if (lastPhasePlayer !== phase) {
+				if (lastPhasePlayer) removeFirst(lastPhasePlayer, "playertip");
+				lastPhasePlayer = phase;
+				if (!phase.getElementsByClassName("playertip")[0]) {
+					phase.appendChild(createTipImg("playertip", isShoushaSyle() ? "tip.png" : "phasetip.png"));
+				}
+			}
+		} else if (lastPhasePlayer) {
+			removeFirst(lastPhasePlayer, "playertip");
+			lastPhasePlayer = null;
+		}
+
+		// 弃牌阶段提示
+		const ev = _status.event;
+		if (ev?.name === "phaseDiscard" && ev.player !== game.me) {
+			if (lastDiscardPlayer !== ev.player) {
+				if (lastDiscardPlayer) removeFirst(lastDiscardPlayer, "playertipQP");
+				lastDiscardPlayer = ev.player;
+				if (!ev.player.getElementsByClassName("playertipQP")[0]) {
+					ev.player.appendChild(createTipImg("playertipQP", isShoushaSyle() ? "tipQP.png" : "discardtip.png"));
+				}
+			}
+		} else if (lastDiscardPlayer) {
+			removeFirst(lastDiscardPlayer, "playertipQP");
+			lastDiscardPlayer = null;
+		}
+	};
+
 	const check = () => {
+		if (document.hidden) return;
 		const event = _status.event;
 		const waiting = event?.player && (_status.paused || _status.imchoosing);
 		const isWuxie = event?.type === "wuxie";
@@ -481,23 +519,39 @@ const setupWatcher = config => {
 			hidePlayer();
 			hideAllAI();
 		}
+
+		checkTips();
 	};
 
 	const start = () => {
 		if (!watcher) watcher = setInterval(check, CHECK_INTERVAL);
 	};
+	let waitStart = null;
 	const stop = () => {
+		if (waitStart) {
+			clearInterval(waitStart);
+			waitStart = null;
+		}
 		if (watcher) {
 			clearInterval(watcher);
 			watcher = null;
+		}
+		if (lastPhasePlayer) {
+			removeFirst(lastPhasePlayer, "playertip");
+			lastPhasePlayer = null;
+		}
+		if (lastDiscardPlayer) {
+			removeFirst(lastDiscardPlayer, "playertipQP");
+			lastDiscardPlayer = null;
 		}
 		hidePlayer();
 		hideAllAI();
 	};
 
-	const waitStart = setInterval(() => {
+	waitStart = setInterval(() => {
 		if (_status.gameStarted) {
 			clearInterval(waitStart);
+			waitStart = null;
 			start();
 		}
 	}, CHECK_INTERVAL);
@@ -505,56 +559,9 @@ const setupWatcher = config => {
 	lib.onover.push(stop);
 };
 
-// ==================== 提示监视器 ====================
+// ==================== 提示监视器（已合并进 setupWatcher 单轮询） ====================
 
-/**
- * 设置提示监视器
- */
-const setupTipWatcher = () => {
-	let lastPhasePlayer = null,
-		lastDiscardPlayer = null;
-
-	const check = () => {
-		if (!_status.gameStarted || !game.players) return;
-
-		// 出牌阶段提示
-		const phase = _status.currentPhase;
-		if (phase && phase !== game.me && phase.isPhaseUsing?.()) {
-			if (lastPhasePlayer !== phase) {
-				if (lastPhasePlayer) removeFirst(lastPhasePlayer, "playertip");
-				lastPhasePlayer = phase;
-				if (!phase.getElementsByClassName("playertip")[0]) {
-					phase.appendChild(createTipImg("playertip", isShoushaSyle() ? "tip.png" : "phasetip.png"));
-				}
-			}
-		} else if (lastPhasePlayer) {
-			removeFirst(lastPhasePlayer, "playertip");
-			lastPhasePlayer = null;
-		}
-
-		// 弃牌阶段提示
-		const event = _status.event;
-		if (event?.name === "phaseDiscard" && event.player !== game.me) {
-			if (lastDiscardPlayer !== event.player) {
-				if (lastDiscardPlayer) removeFirst(lastDiscardPlayer, "playertipQP");
-				lastDiscardPlayer = event.player;
-				if (!event.player.getElementsByClassName("playertipQP")[0]) {
-					event.player.appendChild(createTipImg("playertipQP", isShoushaSyle() ? "tipQP.png" : "discardtip.png"));
-				}
-			}
-		} else if (lastDiscardPlayer) {
-			removeFirst(lastDiscardPlayer, "playertipQP");
-			lastDiscardPlayer = null;
-		}
-	};
-
-	const waitStart = setInterval(() => {
-		if (_status.gameStarted) {
-			clearInterval(waitStart);
-			setInterval(check, CHECK_INTERVAL);
-		}
-	}, CHECK_INTERVAL);
-};
+const setupTipWatcher = () => {};
 
 // ==================== 卡牌提示监视器 ====================
 

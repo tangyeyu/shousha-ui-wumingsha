@@ -593,8 +593,7 @@ const LOBBY_CSS = `
 	position: fixed;
 	inset: 0;
 	z-index: 25;
-	background: rgba(8, 5, 3, 0.66);
-	backdrop-filter: blur(4px);
+	background: radial-gradient(circle at 50% 42%, rgba(22, 14, 9, 0.72), rgba(6, 4, 2, 0.86));
 	display: flex;
 	align-items: center;
 	justify-content: center;

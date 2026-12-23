@@ -127,7 +127,7 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 			}, 180);
 		});
 
-		ui._autoPaixuObserver.observe(container, { childList: true, subtree: true });
+		ui._autoPaixuObserver.observe(container, { childList: true, subtree: false });
 
 		if (ui._autoPaixuKeeper) {
 			try {
@@ -135,7 +135,7 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 			} catch (e) {}
 		}
 		ui._autoPaixuKeeper = setInterval(() => {
-			if (!ui._autoPaixuEnabled || !game.me?.node) return;
+			if (document.hidden || !ui._autoPaixuEnabled || !game.me?.node) return;
 			const cur = game.me.node.handcards1;
 			if (!cur) return;
 			if (cur !== ui._autoPaixuContainer) {
@@ -144,7 +144,7 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 				try {
 					ui._autoPaixuObserver.disconnect();
 				} catch (e) {}
-				ui._autoPaixuObserver.observe(cur, { childList: true, subtree: true });
+				ui._autoPaixuObserver.observe(cur, { childList: true, subtree: false });
 			}
 			const nowCount = cur.childNodes.length || 0;
 			if (nowCount !== ui._autoPaixuLastCount) {
@@ -158,7 +158,12 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 					}
 				}
 			}
-		}, 600);
+		}, 1500);
+
+		if (Array.isArray(lib.onover) && !window.__shoushaAutoPaixuOverBound) {
+			window.__shoushaAutoPaixuOverBound = true;
+			lib.onover.push(() => stopAutoPaixu());
+		}
 
 		sortHandCards();
 	};
@@ -664,6 +669,33 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 					action();
 				});
 			});
+
+			// 无缝嵌入原生手杀 + 菜单底部的快捷条（手杀总控 / 武将图鉴 / 返回大厅）
+			const bridge = window.__shoushaBridge;
+			if (bridge) {
+				const bar = document.createElement("div");
+				bar.className = "shousha-native-menu-bar";
+				bar.addEventListener("click", e => e.stopPropagation());
+				const actions = [
+					{ label: "手杀总控", fn: () => bridge.openPanel?.() },
+					{ label: "武将图鉴", fn: () => bridge.openGallery?.({ mode: "characters" }) },
+					{ label: "返回大厅", fn: () => bridge.returnLobby?.() },
+				];
+				for (const item of actions) {
+					const b = document.createElement("button");
+					b.type = "button";
+					b.className = "shousha-native-menu-btn";
+					b.textContent = item.label;
+					b.addEventListener("click", e => {
+						e.stopPropagation();
+						game.playAudio(`../${assetPath}shousha/xuanzhe.mp3`);
+						container.delete(120);
+						item.fn();
+					});
+					bar.appendChild(b);
+				}
+				container.appendChild(bar);
+			}
 		},
 
 		/**
@@ -855,7 +887,9 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 
 				ui.time4 = node.node.time;
 				ui.time4.starttime = get.utc();
+				if (ui.time4.interval) clearInterval(ui.time4.interval);
 				ui.time4.interval = setInterval(() => {
+					if (document.hidden || !ui.time4) return;
 					const num = Math.round((get.utc() - ui.time4.starttime) / 1000);
 					const pad = n => (n < 10 ? `0${n}` : n);
 					if (num >= 3600) {
@@ -869,6 +903,14 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 						ui.time4.innerHTML = `<span>${pad(m)}:${pad(s)}</span>`;
 					}
 				}, 1000);
+				if (Array.isArray(lib.onover)) {
+					lib.onover.push(() => {
+						if (ui.time4?.interval) {
+							clearInterval(ui.time4.interval);
+							ui.time4.interval = null;
+						}
+					});
+				}
 
 				game.addVideo("createCardRoundTime");
 				return node;
@@ -920,12 +962,28 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 					if (limit < game.me.hp) color = "#ff1813";
 					if (limit === Infinity) limit = "∞";
 
+					const cacheKey = `${current}|${limit}|${color}`;
+					if (this._lastCardNumKey === cacheKey) return;
+					this._lastCardNumKey = cacheKey;
+
 					this.node.cardNumber.innerHTML = `<font size="5.5">${current}</font><font size="5" face="xinwei">/<font color="${color}" size="4" face="shousha">${limit}</font>`;
 					this.show();
 					game.addVideo("updateCardnumber", null, { cardNumber: limit });
 				};
 
-				node.node.cardNumber.interval = setInterval(() => ui.handcardNumber?.updateCardnumber(), 1000);
+				if (node.node.cardNumber.interval) clearInterval(node.node.cardNumber.interval);
+				node.node.cardNumber.interval = setInterval(() => {
+					if (document.hidden) return;
+					ui.handcardNumber?.updateCardnumber();
+				}, 1000);
+				if (Array.isArray(lib.onover)) {
+					lib.onover.push(() => {
+						if (node.node.cardNumber?.interval) {
+							clearInterval(node.node.cardNumber.interval);
+							node.node.cardNumber.interval = null;
+						}
+					});
+				}
 				game.addVideo("createhandcardNumber");
 				return node;
 			},

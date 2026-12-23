@@ -1,9 +1,10 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（随「手杀原版UI」单扩展一起加载）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.8.0，单插件零本体侵入）
 // 职责：
-//   1. 首次启动自动写入纯手杀（移动版）默认预设
-//   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包（天地归一 / 星落成烬等）
-//   3. 挂载右上角「手杀」快捷按钮与 Alt+S 总控面板
-//   4. 挂载轻量手杀 MVP 结算横幅（不阻断原生结算）
+//   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
+//   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
+//   3. 提供 4 标签高自由度控制台（Alt+S 或右上角原生手杀 + 菜单内打开，默认隐藏悬浮胶囊）
+//   4. 挂载完整手杀风 MVP 结算卡（带立绘自适应露头、战绩标签与再来一局/回大厅/查看原结算）
+//   5. 提供事件驱动 2v2 排位自由选将运行时补丁与极速省电模式
 import { lib, game, ui, get, _status } from 'noname';
 import { LOBBY_THEMES, LOBBY_SPLASH_ID, returnToShoushaLobby } from './shoushaLobby.js';
 import { initShoushaChooseChar } from './shoushaChooseChar.js';
@@ -12,13 +13,20 @@ import { openShoushaGallery } from './shoushaGallery.js';
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.7.0';
+const EXT_VERSION = '1.8.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
   { val: '125%', label: '125%' },
   { val: '150%', label: '150% 推荐' },
   { val: '175%', label: '175%' },
+];
+
+const PRESET_STYLE_SCHEMES = [
+  { id: 'off', label: '纯手杀（移动版）' },
+  { id: 'on', label: '十周年' },
+  { id: 'othersOff', label: '一将成名' },
+  { id: 'onlineUI', label: 'OL 经典' },
 ];
 
 const PRESET_CARD_SKINS = [
@@ -35,6 +43,52 @@ const PRESET_BACKGROUNDS = [
   { id: 'zhanhuo_bg', label: '战火赤壁' },
   { id: 'taoyuan_bg', label: '桃园结义' },
 ];
+
+const PRESET_OUTCROPS = [
+  { id: 'shousha', label: '手杀露头' },
+  { id: 'shizhounian', label: '十周年露头' },
+  { id: 'off', label: '关闭露头' },
+];
+
+const PRESET_BORDERS = [
+  { id: 'one', label: '一阶' },
+  { id: 'two', label: '二阶' },
+  { id: 'three', label: '三阶' },
+  { id: 'four', label: '四阶' },
+  { id: 'five', label: '五阶' },
+  { id: 'random', label: '随机' },
+];
+
+const PRESET_FREE_PAGES = [20, 40, 60, 80];
+
+const PRESET_PROGRESS_BARS = [
+  { id: '0', label: '关闭' },
+  { id: '1', label: '手杀条' },
+  { id: '2', label: '十周年PC' },
+  { id: '4', label: '一将成名' },
+];
+
+const PRESET_PHASE_TIPS = [
+  { id: '0', label: '关闭' },
+  { id: '1', label: '手杀提示' },
+  { id: '2', label: '十周年' },
+  { id: '3', label: 'OL 提示' },
+];
+
+const PRESET_GTBB = [
+  { id: '0', label: '关闭' },
+  { id: '1', label: '手杀' },
+  { id: '2', label: '十周年' },
+];
+
+const MODE_LABELS = {
+  identity: '身份场',
+  guozhan: '国战',
+  versus: '对决/2v2',
+  doudizhu: '斗地主',
+  single: '单挑',
+  brawl: '乱斗',
+};
 
 function getExtBase() {
   return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
@@ -106,6 +160,13 @@ const SHOUSHA_STYLE_PRESET = {
   [`extension_${EXT_NAME}_discardScale`]: '0.14',
   [`extension_${EXT_NAME}_autoSelect`]: true,
   [`extension_${EXT_NAME}_hideNativeTopbar`]: true,
+  [`extension_${EXT_NAME}_showQuickFab`]: false,
+  [`extension_${EXT_NAME}_chooseCharEnhance`]: true,
+  [`extension_${EXT_NAME}_keyboardControls`]: true,
+  [`extension_${EXT_NAME}_versusFreeChooseFix`]: true,
+  [`extension_${EXT_NAME}_lowPerfMode`]: false,
+  [`extension_${EXT_NAME}_jindutiaoYangshi`]: '1',
+  [`extension_${EXT_NAME}_GTBBYangshi`]: '0',
   [`extension_${EXT_NAME}_loadingStyle`]: 'othersOn',
   [`extension_${EXT_NAME}_lobbyTheme`]: LOBBY_THEMES[0],
   [`extension_${EXT_NAME}_lobbyMusic`]: true,
@@ -126,6 +187,7 @@ function saveCfg(key, val) {
   if (game && typeof game.saveConfig === 'function') {
     game.saveConfig(key, val);
   }
+  if (lib.config) lib.config[key] = val;
 }
 
 function getAllKnownOfficialPacks() {
@@ -156,20 +218,22 @@ function getEnabledThirdPartyPacks(discovered) {
 }
 
 function applyShoushaPreset(force = false) {
-  const initializedKey = `extension_${EXT_NAME}_presetAppliedV8`;
-  const isFirstV6 = lib.config?.[initializedKey] !== true;
-  if (!force && !isFirstV6) return 0;
+  const initializedKey = `extension_${EXT_NAME}_presetAppliedV9`;
+  const isFirst = lib.config?.[initializedKey] !== true;
+  if (!force && !isFirst) return 0;
 
   let changed = 0;
   for (const [key, val] of Object.entries(SHOUSHA_STYLE_PRESET)) {
-    if (force || lib.config?.[key] !== val) {
+    if (force || lib.config?.[key] === undefined) {
       saveCfg(key, val);
-      if (lib.config) lib.config[key] = val;
       changed++;
     }
   }
+  // 升级自旧版时，默认隐藏生硬悬浮按钮并切换到手杀进度条
+  if (lib.config?.[`extension_${EXT_NAME}_showQuickFab`] === undefined) {
+    saveCfg(`extension_${EXT_NAME}_showQuickFab`, false);
+  }
   saveCfg(initializedKey, true);
-  if (lib.config) lib.config[initializedKey] = true;
 
   const poolModeKey = `extension_${EXT_NAME}_poolMode`;
   const poolMode = lib.config?.[poolModeKey] || 'shousha_plus_ext';
@@ -178,7 +242,6 @@ function applyShoushaPreset(force = false) {
     const healMode = poolMode === 'custom' ? 'shousha_plus_ext' : poolMode;
     if (poolMode === 'custom') {
       saveCfg(poolModeKey, healMode);
-      if (lib.config) lib.config[poolModeKey] = healMode;
     }
     applyCharacterPool(healMode);
     changed++;
@@ -224,7 +287,6 @@ function applyUiZoom(zoomText) {
   const num = Math.max(50, Math.min(300, Number.parseInt(target, 10) || 150));
   const normalized = `${num}%`;
   saveCfg('ui_zoom', normalized);
-  if (lib.config) lib.config.ui_zoom = normalized;
   try {
     game.documentZoom = (game.deviceZoom || 1) * (num / 100);
     if (typeof ui?.updatez === 'function') ui.updatez();
@@ -246,14 +308,14 @@ function loadStylesheet() {
     const link = document.createElement('link');
     link.id = 'shousha-core-style';
     link.rel = 'stylesheet';
-    link.href = `${getExtBase()}src/shousha/shousha-core.css?v=${Date.now()}`;
+    link.href = `${getExtBase()}src/shousha/shousha-core.css?v=${EXT_VERSION}`;
     document.head.appendChild(link);
   }
   if (!document.getElementById('shousha-gameplay-style')) {
     const gpLink = document.createElement('link');
     gpLink.id = 'shousha-gameplay-style';
     gpLink.rel = 'stylesheet';
-    gpLink.href = `${getExtBase()}src/shousha/shousha-gameplay.css?v=${Date.now()}`;
+    gpLink.href = `${getExtBase()}src/shousha/shousha-gameplay.css?v=${EXT_VERSION}`;
     document.head.appendChild(gpLink);
   }
 }
@@ -264,10 +326,33 @@ function applyCompactTopbar(enabled) {
   document.body.classList.toggle('shousha-compact-topbar', on);
 }
 
+function applyLowPerfMode(enabled) {
+  const cfgVal = lib.config?.[`extension_${EXT_NAME}_lowPerfMode`];
+  const on = enabled === undefined ? cfgVal === true : !!enabled;
+  document.body.classList.toggle('shousha-low-perf', on);
+}
+
+function syncQuickFabVisibility(visible) {
+  const show = visible === undefined ? lib.config?.[`extension_${EXT_NAME}_showQuickFab`] === true : !!visible;
+  const existing = document.getElementById('shousha-core-fab');
+  if (show) {
+    if (!existing) {
+      const fab = document.createElement('button');
+      fab.id = 'shousha-core-fab';
+      fab.className = 'shousha-fab';
+      fab.textContent = '手杀';
+      fab.title = '打开手杀原版UI控制台 (Alt+S)';
+      fab.onclick = openPanel;
+      document.body.appendChild(fab);
+    }
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
 function applyBackground(bgId) {
   if (!bgId || bgId === 'default') bgId = 'ol_bg';
   saveCfg('image_background', bgId);
-  if (lib.config) lib.config.image_background = bgId;
   try {
     if (ui?.background?.style) {
       ui.background.style.backgroundImage = `url("${lib.assetURL}image/background/${bgId}.jpg")`;
@@ -284,12 +369,10 @@ function applyBackground(bgId) {
 function switchGameMode(mode, submode = null) {
   saveCfg('mode', mode);
   if (submode) {
-    if (mode === 'versus') saveCfg('versus_mode', submode, 'versus');
-    if (mode === 'identity') saveCfg('identity_mode', submode, 'identity');
-    if (mode === 'guozhan') saveCfg('guozhan_mode', submode, 'guozhan');
-    if (mode === 'versus') saveCfg('versus_mode', submode);
-    if (mode === 'identity') saveCfg('identity_mode', submode);
-    if (mode === 'guozhan') saveCfg('guozhan_mode', submode);
+    if (mode === 'versus') game.saveConfig('versus_mode', submode, 'versus');
+    if (mode === 'identity') game.saveConfig('identity_mode', submode, 'identity');
+    if (mode === 'guozhan') game.saveConfig('guozhan_mode', submode, 'guozhan');
+    saveCfg(`${mode}_mode`, submode);
   }
   game.reload();
 }
@@ -308,7 +391,7 @@ function getShadowContainer() {
     const link = document.createElement('link');
     link.id = 'shousha-shadow-style';
     link.rel = 'stylesheet';
-    link.href = `${getExtBase()}src/shousha/shousha-core.css?v=${Date.now()}`;
+    link.href = `${getExtBase()}src/shousha/shousha-core.css?v=${EXT_VERSION}`;
     shadow.appendChild(link);
   }
   return shadow;
@@ -317,6 +400,51 @@ function getShadowContainer() {
 function closePanel() {
   const el = getShadowContainer().getElementById('shousha-core-mask');
   if (el) el.remove();
+}
+
+function createSection(titleText) {
+  const sec = document.createElement('div');
+  sec.className = 'shousha-section';
+  const t = document.createElement('div');
+  t.className = 'shousha-section-title';
+  t.textContent = titleText;
+  sec.appendChild(t);
+  return sec;
+}
+
+function createChoiceGrid(options, currentVal, onPick) {
+  const grid = document.createElement('div');
+  grid.className = 'shousha-grid';
+  const btns = [];
+  for (const opt of options) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'shousha-btn';
+    if (String(currentVal) === String(opt.id)) b.classList.add('is-active');
+    b.textContent = opt.label;
+    b.onclick = () => {
+      onPick(opt.id);
+      for (const item of btns) {
+        item.btn.classList.toggle('is-active', String(item.id) === String(opt.id));
+      }
+    };
+    btns.push({ id: opt.id, btn: b });
+    grid.appendChild(b);
+  }
+  return grid;
+}
+
+function createSwitchRow(labelText, checked, onChange) {
+  const row = document.createElement('label');
+  row.className = 'shousha-switch-row';
+  const span = document.createElement('span');
+  span.textContent = labelText;
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = Boolean(checked);
+  cb.onchange = () => onChange(cb.checked);
+  row.append(span, cb);
+  return { row, cb };
 }
 
 function openPanel() {
@@ -345,30 +473,68 @@ function openPanel() {
   header.className = 'shousha-header';
   const title = document.createElement('div');
   title.className = 'shousha-title';
-  title.textContent = `手杀原版UI 总控 · v${EXT_VERSION}`;
+  title.textContent = `手杀原版UI 控制台 · v${EXT_VERSION}`;
   const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
   closeBtn.className = 'shousha-close';
-  closeBtn.textContent = '关闭';
+  closeBtn.textContent = '关闭 (Esc)';
   closeBtn.onclick = closePanel;
   header.append(title, closeBtn);
   modal.appendChild(header);
 
-  // 1. 快捷模式切换
-  const modeSec = document.createElement('div');
-  modeSec.className = 'shousha-section';
-  const modeTitle = document.createElement('div');
-  modeTitle.className = 'shousha-section-title';
-  modeTitle.textContent = '核心模式切换（点击后重启进入）';
+  // 4 标签导航栏
+  const tabsDef = [
+    { id: 'match', label: '对局与将池' },
+    { id: 'visual', label: '外观与排版' },
+    { id: 'control', label: '操作与功能' },
+    { id: 'perf', label: '性能与特效' },
+  ];
+  const tabsBar = document.createElement('div');
+  tabsBar.className = 'shousha-tabs';
+  const body = document.createElement('div');
+  body.className = 'shousha-body';
+  const tabBtns = [];
+  const panes = {};
+
+  const switchTab = (tabId) => {
+    for (const item of tabBtns) {
+      item.btn.classList.toggle('is-active', item.id === tabId);
+    }
+    for (const [pid, pane] of Object.entries(panes)) {
+      pane.classList.toggle('is-active', pid === tabId);
+    }
+    body.scrollTop = 0;
+  };
+
+  for (const td of tabsDef) {
+    const tb = document.createElement('button');
+    tb.type = 'button';
+    tb.className = 'shousha-tab';
+    tb.textContent = td.label;
+    tb.onclick = () => switchTab(td.id);
+    tabBtns.push({ id: td.id, btn: tb });
+    tabsBar.appendChild(tb);
+
+    const pane = document.createElement('div');
+    pane.className = 'shousha-tabpane';
+    panes[td.id] = pane;
+    body.appendChild(pane);
+  }
+  modal.append(tabsBar, body);
+
+  // ---------------- Tab 1：对局与将池 ----------------
+  const modeSec = createSection('核心模式切换（点击后重启进入）');
   const modeGrid = document.createElement('div');
   modeGrid.className = 'shousha-grid';
   const modes = [
     { label: '斗地主', mode: 'doudizhu', sub: null },
-    { label: '欢乐成双 2v2', mode: 'versus', sub: 'two' },
+    { label: '排位赛 2v2', mode: 'versus', sub: 'two' },
     { label: '身份场', mode: 'identity', sub: 'normal' },
     { label: '国战', mode: 'guozhan', sub: 'normal' },
   ];
   for (const m of modes) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'shousha-btn';
     if (lib.config?.mode === m.mode && (!m.sub || lib.config?.[`${m.mode}_mode`] === m.sub)) {
       b.classList.add('is-active');
@@ -377,50 +543,29 @@ function openPanel() {
     b.onclick = () => switchGameMode(m.mode, m.sub);
     modeGrid.appendChild(b);
   }
-  modeSec.append(modeTitle, modeGrid);
-  modal.appendChild(modeSec);
+  modeSec.appendChild(modeGrid);
+  panes.match.appendChild(modeSec);
 
-  // 2. 将池模式
-  const poolSec = document.createElement('div');
-  poolSec.className = 'shousha-section';
-  const poolTitle = document.createElement('div');
-  poolTitle.className = 'shousha-section-title';
-  poolTitle.textContent = '将池纯净度';
-  const poolGrid = document.createElement('div');
-  poolGrid.className = 'shousha-grid';
-  const poolModes = [
-    { id: 'shousha_plus_ext', label: '手杀 + 扩展包' },
-    { id: 'all_plus_ext', label: '全官方 + 扩展' },
-    { id: 'pure_shousha', label: '纯手杀将池' },
-    { id: 'custom', label: '自由（原生）' },
-  ];
-  const poolButtons = [];
-  for (const pm of poolModes) {
-    const b = document.createElement('button');
-    b.className = 'shousha-btn';
-    if (draftPoolMode === pm.id) b.classList.add('is-active');
-    b.textContent = pm.label;
-    b.onclick = () => {
-      draftPoolMode = pm.id;
-      for (const item of poolButtons) {
-        item.btn.classList.toggle('is-active', item.id === draftPoolMode);
-      }
-    };
-    poolButtons.push({ id: pm.id, btn: b });
-    poolGrid.appendChild(b);
-  }
+  const poolSec = createSection('将池纯净度');
+  poolSec.appendChild(
+    createChoiceGrid(
+      [
+        { id: 'shousha_plus_ext', label: '手杀 + 扩展包' },
+        { id: 'all_plus_ext', label: '全官方 + 扩展' },
+        { id: 'pure_shousha', label: '纯手杀将池' },
+        { id: 'custom', label: '自由（原生）' },
+      ],
+      draftPoolMode,
+      (val) => { draftPoolMode = val; },
+    ),
+  );
   const poolHint = document.createElement('div');
   poolHint.className = 'shousha-hint';
-  poolHint.textContent = '纯手杀白名单保留：标准/神话/经典神/一将/界限/SP/新一将/移动版/始计篇/谋攻篇/兵势篇；自动屏蔽 OL/海外服/旧版/联动等杂包。';
-  poolSec.append(poolTitle, poolGrid, poolHint);
-  modal.appendChild(poolSec);
+  poolHint.textContent = '纯手杀白名单保留：标准/神话/经典神/一将/界限/SP/新一将/移动版/始计篇/谋攻篇/兵势篇；选择后点击右下角「应用将池并重启」生效。';
+  poolSec.appendChild(poolHint);
+  panes.match.appendChild(poolSec);
 
-  // 3. 第三方扩展武将包自动发现
-  const extSec = document.createElement('div');
-  extSec.className = 'shousha-section';
-  const extTitle = document.createElement('div');
-  extTitle.className = 'shousha-section-title';
-  extTitle.textContent = `已识别的第三方武将包（${discovered.length}）`;
+  const extSec = createSection(`已识别的第三方武将包（${discovered.length}）`);
   const packList = document.createElement('div');
   packList.className = 'shousha-pack-list';
   if (discovered.length === 0) {
@@ -440,218 +585,301 @@ function openPanel() {
         else draftThirdParty.delete(packId);
       };
       const nameSpan = document.createElement('span');
-      const transName = lib.translate?.[`${packId}_character_config`] || lib.translate?.[packId] || packId;
-      nameSpan.textContent = transName;
+      nameSpan.textContent = lib.translate?.[`${packId}_character_config`] || lib.translate?.[packId] || packId;
       lbl.append(cb, nameSpan);
       packList.appendChild(lbl);
     }
   }
-  extSec.append(extTitle, packList);
-  modal.appendChild(extSec);
+  extSec.appendChild(packList);
+  panes.match.appendChild(extSec);
 
-  // 4. 卡牌皮肤切换（重启生效）
-  const cardSec = document.createElement('div');
-  cardSec.className = 'shousha-section';
-  const cardTitle = document.createElement('div');
-  cardTitle.className = 'shousha-section-title';
-  cardTitle.textContent = '卡牌皮肤（点击后重启生效）';
-  const cardGrid = document.createElement('div');
-  cardGrid.className = 'shousha-grid';
-  const curCardSkin = lib.config?.[`extension_${EXT_NAME}_cardPrettify`] || 'gold';
-  for (const cs of PRESET_CARD_SKINS) {
-    const b = document.createElement('button');
-    b.className = 'shousha-btn';
-    if (curCardSkin === cs.id) b.classList.add('is-active');
-    b.textContent = cs.label;
-    b.onclick = () => {
-      saveCfg(`extension_${EXT_NAME}_cardPrettify`, cs.id);
-      if (cs.id === 'gold') {
+  const splashSec = createSection('启动流程');
+  const splashList = document.createElement('div');
+  splashList.className = 'shousha-switch-list';
+  splashList.appendChild(
+    createSwitchRow('启动时进入手杀主大厅', lib.config?.show_splash !== 'off', (checked) => {
+      saveCfg('show_splash', checked ? 'init' : 'off');
+      saveCfg('splash_style', LOBBY_SPLASH_ID);
+    }).row,
+  );
+  splashSec.appendChild(splashList);
+  panes.match.appendChild(splashSec);
+
+  // ---------------- Tab 2：外观与排版 ----------------
+  const styleSec = createSection('整体界面风格（点击后重启生效）');
+  styleSec.appendChild(
+    createChoiceGrid(PRESET_STYLE_SCHEMES, lib.config?.[`extension_${EXT_NAME}_newDecadeStyle`] || 'off', (id) => {
+      saveCfg(`extension_${EXT_NAME}_newDecadeStyle`, id);
+      game.reload();
+    }),
+  );
+  panes.visual.appendChild(styleSec);
+
+  const zoomSec = createSection('界面缩放（即时生效，推荐 150%）');
+  zoomSec.appendChild(
+    createChoiceGrid(
+      PRESET_UI_ZOOMS.map(z => ({ id: z.val, label: z.label })),
+      String(lib.config?.ui_zoom || '150%'),
+      (val) => applyUiZoom(val),
+    ),
+  );
+  panes.visual.appendChild(zoomSec);
+
+  const cardSec = createSection('手牌皮肤（点击后重启生效）');
+  cardSec.appendChild(
+    createChoiceGrid(PRESET_CARD_SKINS, lib.config?.[`extension_${EXT_NAME}_cardPrettify`] || 'gold', (id) => {
+      saveCfg(`extension_${EXT_NAME}_cardPrettify`, id);
+      if (id === 'gold') {
         saveCfg(`extension_${EXT_NAME}_cardkmh`, 'kuang1');
         saveCfg(`extension_${EXT_NAME}_cardbj`, 'kb4');
       }
       game.reload();
-    };
-    cardGrid.appendChild(b);
-  }
-  cardSec.append(cardTitle, cardGrid);
-  modal.appendChild(cardSec);
+    }),
+  );
+  panes.visual.appendChild(cardSec);
 
-  // 5. 牌桌背景即时切换
-  const bgSec = document.createElement('div');
-  bgSec.className = 'shousha-section';
-  const bgTitle = document.createElement('div');
-  bgTitle.className = 'shousha-section-title';
-  bgTitle.textContent = '牌桌背景（即时切换，无需重启）';
-  const bgGrid = document.createElement('div');
-  bgGrid.className = 'shousha-grid';
-  const curBg = lib.config?.image_background || 'ol_bg';
-  const bgButtons = [];
-  for (const bg of PRESET_BACKGROUNDS) {
-    const b = document.createElement('button');
-    b.className = 'shousha-btn';
-    if (curBg === bg.id) b.classList.add('is-active');
-    b.textContent = bg.label;
-    b.onclick = () => {
-      applyBackground(bg.id);
-      for (const item of bgButtons) {
-        item.btn.classList.toggle('is-active', item.id === bg.id);
-      }
-    };
-    bgButtons.push({ id: bg.id, btn: b });
-    bgGrid.appendChild(b);
-  }
-  const compactLabel = document.createElement('label');
-  compactLabel.className = 'shousha-pack-item';
-  compactLabel.style.marginTop = '8px';
-  const compactCb = document.createElement('input');
-  compactCb.type = 'checkbox';
-  compactCb.checked = lib.config?.[`extension_${EXT_NAME}_hideNativeTopbar`] !== false;
-  compactCb.onchange = () => {
-    saveCfg(`extension_${EXT_NAME}_hideNativeTopbar`, compactCb.checked);
-    applyCompactTopbar(compactCb.checked);
-  };
-  const compactText = document.createElement('span');
-  compactText.textContent = '精简原生顶部栏（悬停显示）';
-  compactLabel.append(compactCb, compactText);
-  bgSec.append(bgTitle, bgGrid, compactLabel);
-  modal.appendChild(bgSec);
+  const bgSec = createSection('牌桌背景（即时切换）');
+  bgSec.appendChild(
+    createChoiceGrid(PRESET_BACKGROUNDS, lib.config?.image_background || 'ol_bg', (id) => applyBackground(id)),
+  );
+  panes.visual.appendChild(bgSec);
 
-  // 6. 大厅主题切换
-  const lobbySec = document.createElement('div');
-  lobbySec.className = 'shousha-section';
-  const lobbyTitle = document.createElement('div');
-  lobbyTitle.className = 'shousha-section-title';
-  lobbyTitle.textContent = '手杀主大厅主题（返回大厅时生效）';
-  const lobbyGrid = document.createElement('div');
-  lobbyGrid.className = 'shousha-grid';
+  const outcropSec = createSection('露头样式与等阶边框');
+  outcropSec.appendChild(
+    createChoiceGrid(PRESET_OUTCROPS, lib.config?.[`extension_${EXT_NAME}_outcropSkin`] || 'shousha', (id) => {
+      saveCfg(`extension_${EXT_NAME}_outcropSkin`, id);
+      if (ui?.arena?.dataset) ui.arena.dataset.outcropSkin = id;
+    }),
+  );
+  const borderGap = document.createElement('div');
+  borderGap.style.marginTop = '7px';
+  borderGap.appendChild(
+    createChoiceGrid(PRESET_BORDERS, lib.config?.[`extension_${EXT_NAME}_borderLevel`] || 'five', (id) => {
+      saveCfg(`extension_${EXT_NAME}_borderLevel`, id);
+      if (ui?.arena?.dataset) ui.arena.dataset.borderLevel = id;
+    }),
+  );
+  outcropSec.appendChild(borderGap);
+  panes.visual.appendChild(outcropSec);
+
+  const freeSec = createSection('自由选将每页数量（重新打开选将框生效）');
+  freeSec.appendChild(
+    createChoiceGrid(
+      PRESET_FREE_PAGES.map(n => ({ id: n, label: n === 40 ? '40 将（推荐）' : `${n} 将` })),
+      Number(lib.config?.showMax_character_number) || 40,
+      (val) => saveCfg('showMax_character_number', Number(val)),
+    ),
+  );
+  panes.visual.appendChild(freeSec);
+
+  const layoutSwSec = createSection('界面融合选项');
+  const layoutSw = document.createElement('div');
+  layoutSw.className = 'shousha-switch-list';
+  layoutSw.append(
+    createSwitchRow('精简原生顶部栏（悬停显示）', lib.config?.[`extension_${EXT_NAME}_hideNativeTopbar`] !== false, (checked) => {
+      saveCfg(`extension_${EXT_NAME}_hideNativeTopbar`, checked);
+      applyCompactTopbar(checked);
+    }).row,
+    createSwitchRow('显示右上角「手杀」快捷浮标', lib.config?.[`extension_${EXT_NAME}_showQuickFab`] === true, (checked) => {
+      saveCfg(`extension_${EXT_NAME}_showQuickFab`, checked);
+      syncQuickFabVisibility(checked);
+    }).row,
+  );
+  layoutSwSec.appendChild(layoutSw);
   const lobbyThemeKey = `extension_${EXT_NAME}_lobbyTheme`;
-  const curLobbyTheme = lib.config?.[lobbyThemeKey] || LOBBY_THEMES[0];
-  const lobbyButtons = [];
-  for (const tn of LOBBY_THEMES) {
-    const b = document.createElement('button');
-    b.className = 'shousha-btn';
-    if (curLobbyTheme === tn) b.classList.add('is-active');
-    b.textContent = tn;
-    b.onclick = () => {
-      saveCfg(lobbyThemeKey, tn);
-      if (lib.config) lib.config[lobbyThemeKey] = tn;
-      for (const item of lobbyButtons) {
-        item.btn.classList.toggle('is-active', item.tn === tn);
-      }
-    };
-    lobbyButtons.push({ tn, btn: b });
-    lobbyGrid.appendChild(b);
-  }
-  lobbySec.append(lobbyTitle, lobbyGrid);
-  modal.appendChild(lobbySec);
+  const lobbyGrid = createChoiceGrid(
+    LOBBY_THEMES.map(tn => ({ id: tn, label: `大厅·${tn}` })),
+    lib.config?.[lobbyThemeKey] || LOBBY_THEMES[0],
+    (tn) => saveCfg(lobbyThemeKey, tn),
+  );
+  lobbyGrid.style.marginTop = '8px';
+  layoutSwSec.appendChild(lobbyGrid);
+  panes.visual.appendChild(layoutSwSec);
 
-  // 7. 界面缩放（以 150% 为标准）
-  const zoomSec = document.createElement('div');
-  zoomSec.className = 'shousha-section';
-  const zoomTitle = document.createElement('div');
-  zoomTitle.className = 'shousha-section-title';
-  zoomTitle.textContent = '界面缩放（即时生效，推荐 150%）';
-  const zoomGrid = document.createElement('div');
-  zoomGrid.className = 'shousha-grid';
-  const curZoom = String(lib.config?.ui_zoom || '150%');
-  const zoomButtons = [];
-  for (const zOpt of PRESET_UI_ZOOMS) {
-    const b = document.createElement('button');
-    b.className = 'shousha-btn';
-    if (curZoom === zOpt.val) b.classList.add('is-active');
-    b.textContent = zOpt.label;
-    b.onclick = () => {
-      applyUiZoom(zOpt.val);
-      for (const item of zoomButtons) {
-        item.btn.classList.toggle('is-active', item.val === zOpt.val);
-      }
-    };
-    zoomButtons.push({ val: zOpt.val, btn: b });
-    zoomGrid.appendChild(b);
-  }
+  // ---------------- Tab 3：操作与功能 ----------------
+  const opSwSec = createSection('核心功能开关（关闭即停用对应监听）');
+  const opSw = document.createElement('div');
+  opSw.className = 'shousha-switch-list';
+  opSw.append(
+    createSwitchRow('手杀选将美化与技能速览（重启生效）', lib.config?.[`extension_${EXT_NAME}_chooseCharEnhance`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_chooseCharEnhance`, v);
+    }).row,
+    createSwitchRow('端游键鼠快捷键（即时生效）', lib.config?.[`extension_${EXT_NAME}_keyboardControls`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_keyboardControls`, v);
+    }).row,
+    createSwitchRow('独立装备栏', lib.config?.[`extension_${EXT_NAME}_aloneEquip`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_aloneEquip`, v);
+    }).row,
+    createSwitchRow('智能自动选牌', lib.config?.[`extension_${EXT_NAME}_autoSelect`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_autoSelect`, v);
+    }).row,
+    createSwitchRow('结算手杀 MVP 卡片', lib.config?.[`extension_${EXT_NAME}_mvpBanner`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_mvpBanner`, v);
+    }).row,
+    createSwitchRow('2v2 排位自由选将补丁', lib.config?.[`extension_${EXT_NAME}_versusFreeChooseFix`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_versusFreeChooseFix`, v);
+    }).row,
+  );
+  opSwSec.appendChild(opSw);
+  panes.control.appendChild(opSwSec);
+
+  const barSec = createSection('局内进度条样式');
+  barSec.appendChild(
+    createChoiceGrid(PRESET_PROGRESS_BARS, lib.config?.[`extension_${EXT_NAME}_jindutiaoYangshi`] ?? '1', (id) => {
+      saveCfg(`extension_${EXT_NAME}_jindutiaoYangshi`, id);
+    }),
+  );
+  panes.control.appendChild(barSec);
+
+  const tipSec = createSection('阶段提示样式');
+  tipSec.appendChild(
+    createChoiceGrid(PRESET_PHASE_TIPS, lib.config?.[`extension_${EXT_NAME}_JDTSYangshi`] ?? '0', (id) => {
+      saveCfg(`extension_${EXT_NAME}_JDTSYangshi`, id);
+    }),
+  );
   const keyHint = document.createElement('div');
   keyHint.className = 'shousha-hint';
-  keyHint.textContent = '快捷键：1-9 选牌 · Space 确定/结束出牌 · 右键/Esc 取消选中 · Alt+S 面板 · Alt+H 回大厅';
-  zoomSec.append(zoomTitle, zoomGrid, keyHint);
-  modal.appendChild(zoomSec);
+  keyHint.textContent = '常驻快捷键：Alt+S 打开/关闭控制台 · Alt+H 返回大厅 · 1-9 选牌 · Space 确定/结束出牌 · 右键/Esc 取消选中';
+  tipSec.appendChild(keyHint);
+  panes.control.appendChild(tipSec);
 
-  // 8. 底部操作栏
+  // ---------------- Tab 4：性能与特效 ----------------
+  const perfMasterSec = createSection('一键性能方案');
+  const perfSw = document.createElement('div');
+  perfSw.className = 'shousha-switch-list';
+  let dynCbRef = null;
+  let killCbRef = null;
+  const lowPerfRow = createSwitchRow('极速省电模式（停用重滤镜与呼吸动画）', lib.config?.[`extension_${EXT_NAME}_lowPerfMode`] === true, (checked) => {
+    saveCfg(`extension_${EXT_NAME}_lowPerfMode`, checked);
+    applyLowPerfMode(checked);
+    if (checked) {
+      saveCfg(`extension_${EXT_NAME}_dynamicSkin`, false);
+      saveCfg(`extension_${EXT_NAME}_killEffect`, false);
+      if (dynCbRef) dynCbRef.checked = false;
+      if (killCbRef) killCbRef.checked = false;
+    } else {
+      saveCfg(`extension_${EXT_NAME}_dynamicSkin`, true);
+      saveCfg(`extension_${EXT_NAME}_killEffect`, true);
+      if (dynCbRef) dynCbRef.checked = true;
+      if (killCbRef) killCbRef.checked = true;
+    }
+  });
+  perfSw.appendChild(lowPerfRow.row);
+
+  const dynRow = createSwitchRow('动态皮肤（Spine 动皮）', lib.config?.[`extension_${EXT_NAME}_dynamicSkin`] !== false, (v) => {
+    saveCfg(`extension_${EXT_NAME}_dynamicSkin`, v);
+  });
+  dynCbRef = dynRow.cb;
+  perfSw.appendChild(dynRow.row);
+
+  perfSw.appendChild(
+    createSwitchRow('动皮露头显示', lib.config?.[`extension_${EXT_NAME}_dynamicSkinOutcrop`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_dynamicSkinOutcrop`, v);
+    }).row,
+  );
+
+  const killRow = createSwitchRow('击杀 Spine 特效', lib.config?.[`extension_${EXT_NAME}_killEffect`] !== false, (v) => {
+    saveCfg(`extension_${EXT_NAME}_killEffect`, v);
+  });
+  killCbRef = killRow.cb;
+  perfSw.appendChild(killRow.row);
+
+  perfSw.appendChild(
+    createSwitchRow('增强音效', lib.config?.[`extension_${EXT_NAME}_bettersound`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_bettersound`, v);
+    }).row,
+  );
+  perfMasterSec.appendChild(perfSw);
+  panes.perf.appendChild(perfMasterSec);
+
+  const gtbbSec = createSection('顶部滚动播报（关闭可减少常驻定时器）');
+  gtbbSec.appendChild(
+    createChoiceGrid(PRESET_GTBB, lib.config?.[`extension_${EXT_NAME}_GTBBYangshi`] ?? '0', (id) => {
+      saveCfg(`extension_${EXT_NAME}_GTBBYangshi`, id);
+    }),
+  );
+  panes.perf.appendChild(gtbbSec);
+
+  const statusSec = createSection('当前运行状态');
+  const stats = document.createElement('div');
+  stats.className = 'shousha-stats';
+  const curModeLabel = MODE_LABELS[lib.config?.mode] || lib.config?.mode || '未知';
+  const loadedPacksCount = Array.isArray(lib.config?.characters) ? lib.config.characters.length : 0;
+  const equippedSkinCount = lib.config?.skin && typeof lib.config.skin === 'object' ? Object.keys(lib.config.skin).length : 0;
+  const isLowPerf = lib.config?.[`extension_${EXT_NAME}_lowPerfMode`] === true;
+  for (const [val, lbl] of [
+    [curModeLabel, '当前模式'],
+    [`${loadedPacksCount} 包`, '已启将包'],
+    [`${equippedSkinCount} 款`, '已穿皮肤'],
+    [isLowPerf ? '极速省电' : '标准画质', '性能档位'],
+  ]) {
+    const card = document.createElement('div');
+    card.className = 'shousha-stat-card';
+    const vEl = document.createElement('div');
+    vEl.className = 'shousha-stat-val';
+    vEl.textContent = val;
+    const lEl = document.createElement('div');
+    lEl.className = 'shousha-stat-lbl';
+    lEl.textContent = lbl;
+    card.append(vEl, lEl);
+    stats.appendChild(card);
+  }
+  statusSec.appendChild(stats);
+  panes.perf.appendChild(statusSec);
+
+  // ---------------- 底部操作栏 ----------------
   const footer = document.createElement('div');
   footer.className = 'shousha-footer';
 
-  const backLobbyBtn = document.createElement('button');
-  backLobbyBtn.className = 'shousha-btn';
-  backLobbyBtn.textContent = '返回手杀大厅';
-  backLobbyBtn.onclick = () => {
-    closePanel();
-    returnToShoushaLobby();
+  const mkFootBtn = (text, cls, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `shousha-btn${cls ? ` ${cls}` : ''}`;
+    b.textContent = text;
+    b.onclick = fn;
+    return b;
   };
 
-  const restartBtn = document.createElement('button');
-  restartBtn.className = 'shousha-btn';
-  restartBtn.textContent = '重新开始本局';
-  restartBtn.onclick = () => {
-    closePanel();
-    game.reload();
-  };
-
-  const uiCfgBtn = document.createElement('button');
-  uiCfgBtn.className = 'shousha-btn';
-  uiCfgBtn.textContent = '界面细调 (Ctrl+Shift+C)';
-  uiCfgBtn.onclick = () => {
-    closePanel();
-    if (window.decadeUI && typeof window.decadeUI.showConfigWindow === 'function') {
-      window.decadeUI.showConfigWindow();
-    }
-  };
-
-  const resetUiBtn = document.createElement('button');
-  resetUiBtn.className = 'shousha-btn';
-  resetUiBtn.textContent = '恢复手杀默认预设';
-  resetUiBtn.onclick = () => {
-    applyShoushaPreset(true);
-    applyBackground('ol_bg');
-    game.reload();
-  };
-
-  const galleryBtn = document.createElement('button');
-  galleryBtn.className = 'shousha-btn';
-  galleryBtn.textContent = '武将 / 皮肤图鉴';
-  galleryBtn.onclick = () => {
-    closePanel();
-    openShoushaGallery({ mode: 'characters' });
-  };
-
-  const applyBtn = document.createElement('button');
-  applyBtn.className = 'shousha-btn is-primary';
-  applyBtn.textContent = '应用将池并重启';
-  applyBtn.onclick = () => {
-    saveCfg(`extension_${EXT_NAME}_poolMode`, draftPoolMode);
-    saveCfg(`extension_${EXT_NAME}_enabledThirdParty`, [...draftThirdParty]);
-    applyCharacterPool(draftPoolMode, [...draftThirdParty]);
-    game.reload();
-  };
-
-  footer.append(backLobbyBtn, galleryBtn, restartBtn, uiCfgBtn, resetUiBtn, applyBtn);
+  footer.append(
+    mkFootBtn('返回大厅', '', () => {
+      closePanel();
+      returnToShoushaLobby();
+    }),
+    mkFootBtn('武将/皮肤图鉴', '', () => {
+      closePanel();
+      openShoushaGallery({ mode: 'characters' });
+    }),
+    mkFootBtn('底层细节设置', '', () => {
+      closePanel();
+      if (window.decadeUI && typeof window.decadeUI.showConfigWindow === 'function') {
+        window.decadeUI.showConfigWindow();
+      }
+    }),
+    mkFootBtn('恢复默认', '', () => {
+      applyShoushaPreset(true);
+      applyBackground('ol_bg');
+      game.reload();
+    }),
+    mkFootBtn('重启生效', '', () => {
+      closePanel();
+      game.reload();
+    }),
+    mkFootBtn('应用将池并重启', 'is-primary', () => {
+      saveCfg(`extension_${EXT_NAME}_poolMode`, draftPoolMode);
+      saveCfg(`extension_${EXT_NAME}_enabledThirdParty`, [...draftThirdParty]);
+      applyCharacterPool(draftPoolMode, [...draftThirdParty]);
+      game.reload();
+    }),
+  );
   modal.appendChild(footer);
 
   mask.appendChild(modal);
   shadow.appendChild(mask);
+  switchTab('match');
 }
 
 function isPanelOpen() {
   return Boolean(getShadowContainer().getElementById('shousha-core-mask'));
-}
-
-function mountQuickButton() {
-  if (document.getElementById('shousha-core-fab')) return;
-  const fab = document.createElement('button');
-  fab.id = 'shousha-core-fab';
-  fab.className = 'shousha-fab';
-  fab.textContent = '手杀';
-  fab.title = '打开手杀原版UI总控面板 (Alt+S)';
-  fab.onclick = openPanel;
-  document.body.appendChild(fab);
 }
 
 function pickMvpPlayer(isWin) {
@@ -676,10 +904,26 @@ function pickMvpPlayer(isWin) {
   return game.me || allPlayers[0];
 }
 
+function resolveMvpPortraitUrl(charId) {
+  const assetBase = lib.assetURL || '';
+  const fallback = `${assetBase}image/character/default_silhouette_male.jpg`;
+  if (!charId) return fallback;
+  const skinRec = lib.config?.skin?.[charId];
+  if (Array.isArray(skinRec) && typeof skinRec[1] === 'string' && skinRec[1]) {
+    return `${assetBase}${skinRec[1]}`;
+  }
+  const info = lib.character?.[charId];
+  if (typeof info?.img === 'string' && info.img) {
+    if (info.img.startsWith('ext:')) return `${assetBase}extension/${info.img.slice(4)}`;
+    return `${assetBase}${info.img.replace(/^\//, '')}`;
+  }
+  return `${assetBase}image/character/${charId}.jpg`;
+}
+
 function showMvpBanner(result) {
   if (lib.config?.[`extension_${EXT_NAME}_mvpBanner`] === false) return;
   const shadow = getShadowContainer();
-  const old = shadow.getElementById('shousha-mvp-banner');
+  const old = shadow.getElementById('shousha-mvp-mask');
   if (old) old.remove();
 
   const isWin = result === true;
@@ -690,17 +934,56 @@ function showMvpBanner(result) {
   const mvp = pickMvpPlayer(isWin);
   const charId = mvp?.name || '';
   const charName = (charId && lib.translate?.[charId]) || '无名武将';
+  const identityTxt = mvp?.identity ? (lib.translate?.[mvp.identity] || mvp.identity) : '';
+  const aliveTxt = mvp?.isAlive?.() ? '存活' : '阵亡';
+  const roundTxt = `第 ${Math.max(1, Number(game.roundNumber) || 1)} 轮`;
   const mvpBase = `${getExtBase()}assets/mvp/image/`;
 
-  const banner = document.createElement('div');
-  banner.id = 'shousha-mvp-banner';
-  banner.className = 'shousha-mvp-banner';
-  banner.style.backgroundImage = `url("${mvpBase}${bgName}")`;
+  const mask = document.createElement('div');
+  mask.id = 'shousha-mvp-mask';
+  mask.className = 'shousha-mvp-mask';
+  mask.addEventListener('click', (ev) => {
+    if (ev.target === mask) mask.remove();
+  });
+
+  const card = document.createElement('div');
+  card.className = 'shousha-mvp-card';
+  card.style.backgroundImage = `url("${mvpBase}${bgName}")`;
 
   const titleImg = document.createElement('img');
   titleImg.className = 'shousha-mvp-title-img';
   titleImg.src = `${mvpBase}${titleName}`;
   titleImg.alt = isWin ? '胜利' : (isLose ? '失败' : '平局');
+
+  const stage = document.createElement('div');
+  stage.className = 'shousha-mvp-stage';
+
+  const portraitBox = document.createElement('div');
+  portraitBox.className = 'shousha-mvp-portrait-box';
+  const pImg = document.createElement('img');
+  pImg.alt = charName;
+  const primaryUrl = resolveMvpPortraitUrl(charId);
+  const defaultCharUrl = `${lib.assetURL || ''}image/character/${charId}.jpg`;
+  const fallbackUrl = `${lib.assetURL || ''}image/character/default_silhouette_male.jpg`;
+  pImg.src = primaryUrl;
+  pImg.addEventListener('load', () => {
+    if (pImg.naturalWidth > 0 && pImg.naturalHeight / pImg.naturalWidth >= 1.62) {
+      pImg.style.objectPosition = 'center bottom';
+    } else {
+      pImg.style.objectPosition = 'center top';
+    }
+  });
+  pImg.addEventListener('error', () => {
+    if (pImg.src !== defaultCharUrl && primaryUrl !== defaultCharUrl) {
+      pImg.src = defaultCharUrl;
+    } else if (pImg.src !== fallbackUrl) {
+      pImg.src = fallbackUrl;
+    }
+  });
+  portraitBox.appendChild(pImg);
+
+  const infoCol = document.createElement('div');
+  infoCol.className = 'shousha-mvp-info';
 
   const row = document.createElement('div');
   row.className = 'shousha-mvp-row';
@@ -708,17 +991,52 @@ function showMvpBanner(result) {
   mvpIcon.className = 'shousha-mvp-badge';
   mvpIcon.src = `${mvpBase}mvp.png`;
   mvpIcon.alt = 'MVP';
-  const text = document.createElement('span');
-  text.textContent = isWin || isLose ? `本场焦点：${charName}` : '势均力敌 · 平局';
-  row.append(mvpIcon, text);
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = isWin || isLose ? charName : '势均力敌 · 平局';
+  row.append(mvpIcon, nameSpan);
 
-  const tip = document.createElement('div');
-  tip.className = 'shousha-mvp-tip';
-  tip.textContent = '点击任意处收起';
+  const meta = document.createElement('div');
+  meta.className = 'shousha-mvp-meta';
+  for (const txt of [
+    isWin ? '本场胜利' : (isLose ? '惜败收场' : '平局结束'),
+    identityTxt ? `身份：${identityTxt}` : null,
+    charId ? aliveTxt : null,
+    roundTxt,
+  ].filter(Boolean)) {
+    const tag = document.createElement('span');
+    tag.className = 'shousha-mvp-tag';
+    tag.textContent = txt;
+    meta.appendChild(tag);
+  }
 
-  banner.append(titleImg, row, tip);
-  banner.onclick = () => banner.remove();
-  shadow.appendChild(banner);
+  infoCol.append(row, meta);
+  stage.append(portraitBox, infoCol);
+
+  const actions = document.createElement('div');
+  actions.className = 'shousha-mvp-actions';
+  const mkAct = (text, cls, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `shousha-btn${cls ? ` ${cls}` : ''}`;
+    b.textContent = text;
+    b.onclick = fn;
+    return b;
+  };
+  actions.append(
+    mkAct('再来一局', 'is-primary', () => {
+      mask.remove();
+      game.reload();
+    }),
+    mkAct('返回大厅', '', () => {
+      mask.remove();
+      returnToShoushaLobby();
+    }),
+    mkAct('查看原结算', '', () => mask.remove()),
+  );
+
+  card.append(titleImg, stage, actions);
+  mask.appendChild(card);
+  shadow.appendChild(mask);
 }
 
 function wrapGameOver() {
@@ -737,7 +1055,7 @@ function wrapGameOver() {
 
 export const shoushaConfig = {
   openShoushaPanel: {
-    name: '打开手杀总控面板 (Alt+S)',
+    name: '打开手杀控制台 (Alt+S)',
     clear: true,
     onclick: openPanel,
   },
@@ -758,7 +1076,7 @@ export const shoushaConfig = {
     },
   },
   mvpBanner: {
-    name: '结算时显示手杀 MVP 横幅',
+    name: '结算时显示手杀 MVP 卡片',
     init: true,
   },
   hideNativeTopbar: {
@@ -767,6 +1085,22 @@ export const shoushaConfig = {
     onclick(val) {
       saveCfg(`extension_${EXT_NAME}_hideNativeTopbar`, val);
       applyCompactTopbar(val);
+    },
+  },
+  showQuickFab: {
+    name: '显示右上角「手杀」悬浮浮标',
+    init: false,
+    onclick(val) {
+      saveCfg(`extension_${EXT_NAME}_showQuickFab`, val);
+      syncQuickFabVisibility(val);
+    },
+  },
+  lowPerfMode: {
+    name: '极速省电模式',
+    init: false,
+    onclick(val) {
+      saveCfg(`extension_${EXT_NAME}_lowPerfMode`, val);
+      applyLowPerfMode(val);
     },
   },
 };
@@ -817,6 +1151,8 @@ function backfillModeConfig(targetMode) {
 
 function installVersusFreeChoosePatch() {
   if (lib.config?.mode !== 'versus') return;
+  if (lib.config?.[`extension_${EXT_NAME}_versusFreeChooseFix`] === false) return;
+
   const patchCheat2 = () => {
     const cheat2 = ui?.cheat2;
     if (!cheat2) return;
@@ -845,10 +1181,20 @@ function installVersusFreeChoosePatch() {
     if (arenaEl.dataset.shoushaVersusPatched === '1') return;
     arenaEl.dataset.shoushaVersusPatched = '1';
 
+    let rafPending = false;
     const observer = new MutationObserver(() => {
-      if (arenaEl.classList.contains('choose-character')) {
-        patchCheat2();
-      }
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        if (_status.gameStarted && !arenaEl.classList.contains('choose-character') && !ui?.cheat2) {
+          observer.disconnect();
+          return;
+        }
+        if (arenaEl.classList.contains('choose-character')) {
+          patchCheat2();
+        }
+      });
     });
     observer.observe(arenaEl, {
       childList: true,
@@ -864,15 +1210,9 @@ function installVersusFreeChoosePatch() {
         attributeFilter: ['class'],
       });
     }
-    const timer = setInterval(() => {
-      if (!arenaEl.classList.contains('choose-character')) {
-        if (ui?.cheat2 === undefined && document.querySelectorAll('.player').length > 0 && _status.gameStarted) {
-          clearInterval(timer);
-        }
-        return;
-      }
-      patchCheat2();
-    }, 350);
+    if (Array.isArray(lib.onover)) {
+      lib.onover.push(() => observer.disconnect());
+    }
     patchCheat2();
   };
 
@@ -882,15 +1222,12 @@ function installVersusFreeChoosePatch() {
 export function initShoushaPrecontent() {
   if (!lib.config?.new_tutorial) {
     saveCfg('new_tutorial', true);
-    if (lib.config) lib.config.new_tutorial = true;
   }
   if (!lib.config?.image_background || lib.config.image_background === 'default') {
     saveCfg('image_background', 'ol_bg');
-    if (lib.config) lib.config.image_background = 'ol_bg';
   }
   if (!lib.config?.showMax_character_number || Number(lib.config.showMax_character_number) <= 10) {
     saveCfg('showMax_character_number', 40);
-    if (lib.config) lib.config.showMax_character_number = 40;
   }
   applyShoushaPreset(false);
   migrateLegacySkinPaths();
@@ -911,14 +1248,20 @@ export function initShoushaContent() {
   setupOutcropAvatar();
   loadStylesheet();
   applyCompactTopbar();
+  applyLowPerfMode();
   applyBackground(lib.config?.image_background);
   applyUiZoom(lib.config?.ui_zoom || '150%');
   if (ui?.arena?.dataset) {
     ui.arena.dataset.loadingStyle = lib.config?.[`extension_${EXT_NAME}_loadingStyle`] || 'othersOn';
   }
+  window.__shoushaBridge = {
+    openPanel,
+    openGallery: openShoushaGallery,
+    returnLobby: returnToShoushaLobby,
+  };
   initShoushaChooseChar();
   installVersusFreeChoosePatch();
-  mountQuickButton();
+  syncQuickFabVisibility();
   initShoushaControls({
     onTogglePanel: openPanel,
     onClosePanel: closePanel,

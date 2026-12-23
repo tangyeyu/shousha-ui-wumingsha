@@ -142,8 +142,9 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 			return;
 		}
 
-		// 总控面板打开时不拦截对局操作键
+		// 总控面板打开时不拦截对局操作键；若用户关闭了端游键鼠快捷键则直接放行
 		if (isPanelOpen?.()) return;
+		if (lib.config?.extension_手杀原版UI_keyboardControls === false) return;
 
 		// 数字键 1-9：快速选牌 / 取消选牌
 		if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && /^[1-9]$/.test(ev.key)) {
@@ -174,6 +175,7 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 			onClosePanel?.();
 			return;
 		}
+		if (lib.config?.extension_手杀原版UI_keyboardControls === false) return;
 		const target = ev.target;
 		const onArena = target?.closest?.('#arena') || target === document.body;
 		if (!onArena) return;

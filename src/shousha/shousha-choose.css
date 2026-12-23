@@ -712,3 +712,17 @@
 	line-height: 1.45 !important;
 	margin-top: 6px !important;
 }
+
+/* 极速省电模式：停用选将呼吸脉冲动画与重阴影 */
+body.shousha-low-perf #arena.decadeUI .dialog.shousha-choose-dialog .buttons > .button.character.decadeUI,
+body.shousha-low-perf #arena.decadeUI .dialog.shousha-freechoose-dialog .buttons > .button.character.decadeUI {
+	transition: none !important;
+}
+
+body.shousha-low-perf #arena.decadeUI .dialog.shousha-choose-dialog .buttons > .button.character.decadeUI.selected::before {
+	animation: none !important;
+}
+
+body.shousha-low-perf .shousha-choose-timer-fill {
+	animation: none !important;
+}
