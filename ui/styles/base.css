@@ -52,7 +52,6 @@
 	position: relative;
 	font-size: 20px;
 	color: rgb(75, 59, 48);
-	filter: blur(0.3px);
 	margin-top: 4px;
 	text-shadow: none;
 	font-weight: bold;
@@ -65,7 +64,6 @@
 	font-size: 20px;
 	color: #fbce08;
 	text-shadow: none;
-	filter: blur(0.3px);
 	font-weight: normal;
 	font-family: shousha;
 	z-index: 68;

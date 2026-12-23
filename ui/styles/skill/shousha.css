@@ -236,7 +236,6 @@
 	width: var(--w);
 	height: var(--h);
 	left: 2px;
-	filter: blur(0.2px);
 }
 
 /* 转换技 */
@@ -267,7 +266,6 @@
 	font-family: "HYZLSJ";
 	font-weight: 500;
 	text-shadow: 0 0 1.2px #404040;
-	filter: blur(0.2px);
 }
 
 .skillMarkItem.xiandingji.used::before {
@@ -300,7 +298,6 @@
 	font-family: "HYZLSJ";
 	font-weight: 500;
 	text-shadow: 0 0 1.2px #483d8b;
-	filter: blur(0.2px);
 }
 
 /* 使命技标记 */
@@ -317,7 +314,6 @@
 	font-family: "HYZLSJ";
 	font-weight: 500;
 	text-shadow: 0 0 1.2px #dc143c;
-	filter: blur(0.2px);
 }
 
 .skillMarkItem.duty.fail {
@@ -334,7 +330,6 @@
 	font-family: "HYZLSJ";
 	font-weight: 500;
 	text-shadow: 0 0 1.2px #404040;
-	filter: blur(0.2px);
 }
 
 .skillMarkItem.duty.fail::before {

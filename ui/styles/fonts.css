@@ -11,7 +11,7 @@
 
 @font-face {
 	font-family: "BKJT";
-	src: url("../assets/fonts/BKJT.ttf") format("truetype");
+	src: url("../assets/fonts/BKJT.woff2") format("woff2");
 	font-display: swap;
 }
 

@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.4.1，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.5.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -34,7 +34,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.4.1';
+const EXT_VERSION = '2.5.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -1429,8 +1429,8 @@ function showMvpBanner(result) {
 
   const isWin = result === true;
   const isLose = result === false;
-  const bgName = isWin ? 'victoryBg.png' : 'failBg.png';
-  const titleName = isWin ? 'victory.png' : (isLose ? 'fail.png' : 'tie.png');
+  const bgName = isWin ? 'victoryBg.webp' : 'failBg.webp';
+  const titleName = isWin ? 'victory.webp' : (isLose ? 'fail.webp' : 'tie.webp');
 
   const mvp = pickMvpPlayer(isWin);
   const charId = mvp?.name || '';
@@ -1454,7 +1454,7 @@ function showMvpBanner(result) {
 
   const dialog = document.createElement('div');
   dialog.className = 'shousha-mvp-dialog';
-  dialog.style.backgroundImage = `url("${mvpImgBase}dialog.png")`;
+  dialog.style.backgroundImage = `url("${mvpImgBase}dialog.webp")`;
 
   const titleBar = document.createElement('div');
   titleBar.className = 'shousha-mvp-title-bar';
@@ -1470,7 +1470,7 @@ function showMvpBanner(result) {
 
   const banner = document.createElement('div');
   banner.className = 'shousha-mvp-hongqi';
-  banner.style.backgroundImage = `url("${mvpImgBase}hongqi.png")`;
+  banner.style.backgroundImage = `url("${mvpImgBase}hongqi.webp")`;
   const bTitle = document.createElement('div');
   bTitle.className = 'shousha-mvp-hq-title';
   bTitle.textContent = isWin ? '胜 利' : (isLose ? '失 败' : '平 局');
@@ -1498,14 +1498,14 @@ function showMvpBanner(result) {
   const ribbon = document.createElement('div');
   ribbon.className = 'shousha-mvp-ribbon';
   const rLeft = document.createElement('img');
-  rLeft.src = `${mvpImagesBase}piaodai_zuo.png`;
+  rLeft.src = `${mvpImagesBase}piaodai_zuo.webp`;
   rLeft.alt = '';
   const rMid = document.createElement('img');
   rMid.className = 'shousha-mvp-ribbon-mid';
-  rMid.src = `${mvpImagesBase}quanchangzuijia.png`;
+  rMid.src = `${mvpImagesBase}quanchangzuijia.webp`;
   rMid.alt = '全场最佳';
   const rRight = document.createElement('img');
-  rRight.src = `${mvpImagesBase}piaodai_you.png`;
+  rRight.src = `${mvpImagesBase}piaodai_you.webp`;
   rRight.alt = '';
   ribbon.append(rLeft, rMid, rRight);
 
@@ -1535,10 +1535,10 @@ function showMvpBanner(result) {
 
   const borderImg = document.createElement('img');
   borderImg.className = 'shousha-mvp-border';
-  borderImg.src = `${mvpImagesBase}border_${mvpGroup}.png`;
+  borderImg.src = `${mvpImagesBase}border_${mvpGroup}.webp`;
   borderImg.alt = '';
   borderImg.addEventListener('error', () => {
-    borderImg.src = `${mvpImagesBase}border_qun.png`;
+    borderImg.src = `${mvpImagesBase}border_qun.webp`;
   });
 
   frameWrap.append(pImg, borderImg);
@@ -1546,7 +1546,7 @@ function showMvpBanner(result) {
   if (mvpIdentity) {
     const idImg = document.createElement('img');
     idImg.className = 'shousha-mvp-id';
-    idImg.src = `${mvpImgBase}identity/identity_${mvpIdentity}.png`;
+    idImg.src = `${mvpImgBase}identity/identity_${mvpIdentity}.webp`;
     idImg.alt = '';
     idImg.addEventListener('error', () => idImg.remove());
     frameWrap.appendChild(idImg);
@@ -1555,7 +1555,7 @@ function showMvpBanner(result) {
   if (mvp === game.me) {
     const meTag = document.createElement('img');
     meTag.className = 'shousha-mvp-me-tag';
-    meTag.src = `${mvpImagesBase}mvp_me_tag.png`;
+    meTag.src = `${mvpImagesBase}mvp_me_tag.webp`;
     meTag.alt = '本人';
     meTag.addEventListener('error', () => meTag.remove());
     frameWrap.appendChild(meTag);
@@ -1565,7 +1565,7 @@ function showMvpBanner(result) {
   stars.className = 'shousha-mvp-stars';
   for (let i = 0; i < 5; i++) {
     const st = document.createElement('img');
-    st.src = `${mvpImagesBase}chr_star_on.png`;
+    st.src = `${mvpImagesBase}chr_star_on.webp`;
     st.alt = '';
     stars.appendChild(st);
   }
@@ -1573,7 +1573,7 @@ function showMvpBanner(result) {
   const rankRow = document.createElement('div');
   rankRow.className = 'shousha-mvp-rank-row';
   const rankBadge = document.createElement('img');
-  rankBadge.src = `${mvpImagesBase}dayuanshuai.png`;
+  rankBadge.src = `${mvpImagesBase}dayuanshuai.webp`;
   rankBadge.alt = '';
   rankBadge.addEventListener('error', () => rankBadge.remove());
   const nameTxt = document.createElement('span');

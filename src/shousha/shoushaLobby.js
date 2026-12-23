@@ -350,7 +350,7 @@ function getModeCategories() {
 		classic: {
 			titleFrame: 'mode1tt',
 			fallbackTitle: '经典场',
-			artFile: 'modeb/identity.png',
+			artFile: 'modeb/identity.webp',
 			artW: 950,
 			artH: 555,
 			artX: 590,
@@ -390,7 +390,7 @@ function getModeCategories() {
 			titleFrame: 'hhddz',
 			titleScale: 0.56,
 			fallbackTitle: '欢乐斗地主',
-			artFile: 'modeb/doudizhu.png',
+			artFile: 'modeb/doudizhu.webp',
 			artW: 1070,
 			artH: 660,
 			artX: 560,
@@ -427,7 +427,7 @@ function getModeCategories() {
 		free: {
 			titleFrame: null,
 			fallbackTitle: '自由场',
-			artFile: 'modeb/identity.png',
+			artFile: 'modeb/identity.webp',
 			artW: 950,
 			artH: 555,
 			artX: 590,
@@ -464,7 +464,7 @@ function getModeCategories() {
 		supreme: {
 			titleFrame: null,
 			fallbackTitle: '至尊场',
-			artFile: 'modeb/versus.png',
+			artFile: 'modeb/versus.webp',
 			artW: 950,
 			artH: 555,
 			artX: 590,
@@ -1294,12 +1294,12 @@ class ShoushaLobbySplash {
 
 		try {
 			const [uiAtlas, modeAtlas, vipAtlas, lightAtlas, btnAtlas, menuAtlas] = await Promise.all([
-				loadAtlas(`ui:${validTheme}`, `${themeBase}ui.png`, `${themeBase}ui.json`),
-				loadAtlas('mode', `${spBase}mode.png`, `${spBase}mode.json`),
-				loadAtlas('vip', `${spBase}vip.png`, `${spBase}vip.json`),
-				loadAtlas('light', `${spBase}light.png`, `${spBase}light.json`),
-				loadAtlas('btn', `${spBase}btn.png`, `${spBase}btn.json`),
-				loadAtlas('menu', `${spBase}menu.png`, `${spBase}menu.json`).catch(() => null),
+				loadAtlas(`ui:${validTheme}`, `${themeBase}ui.webp`, `${themeBase}ui.json`),
+				loadAtlas('mode', `${spBase}mode.webp`, `${spBase}mode.json`),
+				loadAtlas('vip', `${spBase}vip.webp`, `${spBase}vip.json`),
+				loadAtlas('light', `${spBase}light.webp`, `${spBase}light.json`),
+				loadAtlas('btn', `${spBase}btn.webp`, `${spBase}btn.json`),
+				loadAtlas('menu', `${spBase}menu.webp`, `${spBase}menu.json`).catch(() => null),
 			]);
 			this.atlases = { ui: uiAtlas, mode: modeAtlas, vip: vipAtlas, light: lightAtlas, btn: btnAtlas, menu: menuAtlas };
 			this.renderStage();
@@ -1326,7 +1326,7 @@ class ShoushaLobbySplash {
 		top.className = 'sl-layer sl-layer-top';
 
 		const pica = document.createElement('img');
-		pica.src = `${base}sprites/avatar.png`;
+		pica.src = `${base}sprites/avatar.webp`;
 		pica.alt = '';
 		pica.draggable = false;
 		pica.style.cssText = `position:absolute;left:${UI_LAYOUT.pica.x}px;top:${UI_LAYOUT.pica.y}px;width:72px;height:72px;border-radius:10px;object-fit:cover;transform:translate(-50%,-50%);pointer-events:none;`;
@@ -1524,7 +1524,7 @@ class ShoushaLobbySplash {
 		if (rightacbg) right.appendChild(rightacbg);
 
 		const taixu = document.createElement('img');
-		taixu.src = `${base}sprites/taixu.png`;
+		taixu.src = `${base}sprites/taixu.webp`;
 		taixu.alt = '太虚幻境';
 		taixu.draggable = false;
 		taixu.title = '挑战模式（太虚幻境）';
@@ -1902,7 +1902,7 @@ class ShoushaLobbySplash {
 		// 10. 经典场专属「武将试炼」入口（原版 shilian.png）
 		if (cat.showShilian) {
 			const shilian = document.createElement('img');
-			shilian.src = `${base}modeb/shilian.png`;
+			shilian.src = `${base}modeb/shilian.webp`;
 			shilian.alt = '武将试炼';
 			shilian.draggable = false;
 			shilian.title = '武将试炼（挑战模式）';
@@ -1948,7 +1948,7 @@ class ShoushaLobbySplash {
 
 		// 异步合成缓存版「开战」青铜金章
 		try {
-			const kzUrl = await getKaizhanButtonUrl(`${base}sprites/kaizhan.png`);
+			const kzUrl = await getKaizhanButtonUrl(`${base}sprites/kaizhan.webp`);
 			if (kzUrl && kzBtn.isConnected) {
 				const kzImg = document.createElement('img');
 				kzImg.src = kzUrl;
@@ -1972,7 +1972,7 @@ class ShoushaLobbySplash {
 		let jjAtlas = this.atlases.jj;
 		if (!jjAtlas) {
 			try {
-				jjAtlas = await loadAtlas('jj', `${spBase}jj.png`, `${spBase}jj.json`);
+				jjAtlas = await loadAtlas('jj', `${spBase}jj.webp`, `${spBase}jj.json`);
 				this.atlases.jj = jjAtlas;
 			} catch (err) {
 				console.error('[SHOUSHA-LOBBY] 加载排位赛图集失败:', err);
@@ -2231,7 +2231,7 @@ class ShoushaLobbySplash {
 		let menuAtlas = this.atlases?.menu;
 		if (!menuAtlas) {
 			try {
-				menuAtlas = await loadAtlas('menu', `${spBase}menu.png`, `${spBase}menu.json`);
+				menuAtlas = await loadAtlas('menu', `${spBase}menu.webp`, `${spBase}menu.json`);
 				if (this.atlases) this.atlases.menu = menuAtlas;
 			} catch (err) {
 				console.error('[SHOUSHA-LOBBY] 加载菜单图集失败:', err);

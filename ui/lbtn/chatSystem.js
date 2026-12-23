@@ -546,7 +546,7 @@ export function initChatSystem(lib, game, ui, get) {
 		forced: true,
 		silent: true,
 		filter: (event, player) => player.change_sayFunction !== true,
-		content() {
+		async content(event, trigger, player) {
 			const currentPlayer = player;
 			currentPlayer.change_sayFunction = true;
 			currentPlayer.say = function (str) {
@@ -556,14 +556,22 @@ export function initChatSystem(lib, game, ui, get) {
 				const assetURL = lib.assetURL;
 				game.broadcastAll(
 					function (playerNameArg, playerNicknameArg, messageStrArg, assetURLArg) {
-						var globalGame = (function () {
-							try {
-								return eval("game");
-							} catch (e) {
-								return window.game;
-							}
-						})();
+						var globalGame = typeof game !== "undefined" ? game : window.game;
 						if (!globalGame) return;
+						var escapeHtml = function (val) {
+							return String(val == null ? "" : val)
+								.replace(/&/g, "&amp;")
+								.replace(/</g, "&lt;")
+								.replace(/>/g, "&gt;")
+								.replace(/"/g, "&quot;")
+								.replace(/'/g, "&#39;");
+						};
+						var sanitizeChatHtml = function (val) {
+							return String(val == null ? "" : val)
+								.replace(/<script[\s\S]*?<\/script>/gi, "")
+								.replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+								.replace(/javascript\s*:/gi, "");
+						};
 						if (typeof globalGame.addChatWord !== "function") {
 							if (!window.chatRecord) window.chatRecord = [];
 							globalGame.addChatWord = function (strx) {
@@ -578,8 +586,8 @@ export function initChatSystem(lib, game, ui, get) {
 								}
 							};
 						}
-						var processedStr = messageStrArg.replace(/##assetURL##/g, assetURLArg);
-						var displayName = playerNicknameArg ? playerNameArg + "[" + playerNicknameArg + "]" : playerNameArg;
+						var processedStr = sanitizeChatHtml(String(messageStrArg == null ? "" : messageStrArg).replace(/##assetURL##/g, assetURLArg));
+						var displayName = escapeHtml(playerNicknameArg ? playerNameArg + "[" + playerNicknameArg + "]" : playerNameArg);
 						globalGame.addChatWord("<font color=green>" + displayName + "</font><font color=white>：" + processedStr + "</font>");
 					},
 					playerName,

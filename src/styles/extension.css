@@ -13,7 +13,7 @@
 
 @font-face {
 	font-family: "BKJT";
-	src: url("../../ui/assets/fonts/BKJT.ttf");
+	src: url("../../ui/assets/fonts/BKJT.woff2");
 }
 
 @font-face {
@@ -38,11 +38,11 @@
 /*自用*/
 @font-face {
 	font-family: "HYXLSJ";
-	src: url("../../ui/assets/fonts/HYXLSJ.ttf");
+	src: url("../../ui/assets/fonts/HYXLSJ.woff2");
 }
 @font-face {
 	font-family: "ZY";
-	src: url("../../ui/assets/fonts/ZY.ttf");
+	src: url("../../ui/assets/fonts/ZY.woff2");
 }
 /** 导入对话框 */
 

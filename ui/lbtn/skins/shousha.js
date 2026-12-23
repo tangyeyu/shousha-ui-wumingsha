@@ -539,23 +539,40 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 				ui.arena.appendChild(game.ui_identityShowx);
 			}
 
-			game.ui_identityShow_update = () => self.updateIdentityShow();
-			if (window.__shoushaIdentityTimer) {
-				clearInterval(window.__shoushaIdentityTimer);
-			}
-			window.__shoushaIdentityTimer = setInterval(() => {
-				if (document.hidden) return;
-				game.ui_identityShow_update?.();
-			}, 1200);
-			if (Array.isArray(lib.onover) && !window.__shoushaIdentityOverBound) {
-				window.__shoushaIdentityOverBound = true;
-				lib.onover.push(() => {
-					if (window.__shoushaIdentityTimer) {
-						clearInterval(window.__shoushaIdentityTimer);
-						window.__shoushaIdentityTimer = null;
+			const ensureHudTicker = () => {
+				if (window.__shoushaHudTicker) return;
+				window.__shoushaHudTicker = setInterval(() => {
+					if (document.hidden) return;
+					game.ui_identityShow_update?.();
+					if (ui.time4?.starttime) {
+						const num = Math.round((get.utc() - ui.time4.starttime) / 1000);
+						const pad = n => (n < 10 ? `0${n}` : n);
+						if (num >= 3600) {
+							const h = Math.floor(num / 3600);
+							const m = Math.floor((num - h * 3600) / 60);
+							const s = num - h * 3600 - m * 60;
+							ui.time4.innerHTML = `<span>${pad(h)}:${pad(m)}:${pad(s)}</span>`;
+						} else {
+							const m = Math.floor(num / 60);
+							const s = num - m * 60;
+							ui.time4.innerHTML = `<span>${pad(m)}:${pad(s)}</span>`;
+						}
 					}
-				});
-			}
+					ui.handcardNumber?.updateCardnumber?.();
+				}, 1000);
+				if (Array.isArray(lib.onover) && !window.__shoushaHudOverBound) {
+					window.__shoushaHudOverBound = true;
+					lib.onover.push(() => {
+						if (window.__shoushaHudTicker) {
+							clearInterval(window.__shoushaHudTicker);
+							window.__shoushaHudTicker = null;
+						}
+					});
+				}
+			};
+
+			game.ui_identityShow_update = () => self.updateIdentityShow();
+			ensureHudTicker();
 		},
 
 		/**
@@ -917,29 +934,38 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 
 				ui.time4 = node.node.time;
 				ui.time4.starttime = get.utc();
-				if (ui.time4.interval) clearInterval(ui.time4.interval);
-				ui.time4.interval = setInterval(() => {
-					if (document.hidden || !ui.time4) return;
-					const num = Math.round((get.utc() - ui.time4.starttime) / 1000);
-					const pad = n => (n < 10 ? `0${n}` : n);
-					if (num >= 3600) {
-						const h = Math.floor(num / 3600);
-						const m = Math.floor((num - h * 3600) / 60);
-						const s = num - h * 3600 - m * 60;
-						ui.time4.innerHTML = `<span>${pad(h)}:${pad(m)}:${pad(s)}</span>`;
-					} else {
-						const m = Math.floor(num / 60);
-						const s = num - m * 60;
-						ui.time4.innerHTML = `<span>${pad(m)}:${pad(s)}</span>`;
-					}
-				}, 1000);
-				if (Array.isArray(lib.onover)) {
-					lib.onover.push(() => {
-						if (ui.time4?.interval) {
-							clearInterval(ui.time4.interval);
-							ui.time4.interval = null;
+				if (window.__shoushaHudTicker) {
+					// 由共享 HUD 心跳统一刷新（1000ms）
+				} else if (typeof self?.initIdentityShow === "function") {
+					// 兜底：若 initIdentityShow 尚未运行则直接创建共享心跳
+					window.__shoushaHudTicker = setInterval(() => {
+						if (document.hidden) return;
+						game.ui_identityShow_update?.();
+						if (ui.time4?.starttime) {
+							const num = Math.round((get.utc() - ui.time4.starttime) / 1000);
+							const pad = n => (n < 10 ? `0${n}` : n);
+							if (num >= 3600) {
+								const h = Math.floor(num / 3600);
+								const m = Math.floor((num - h * 3600) / 60);
+								const s = num - h * 3600 - m * 60;
+								ui.time4.innerHTML = `<span>${pad(h)}:${pad(m)}:${pad(s)}</span>`;
+							} else {
+								const m = Math.floor(num / 60);
+								const s = num - m * 60;
+								ui.time4.innerHTML = `<span>${pad(m)}:${pad(s)}</span>`;
+							}
 						}
-					});
+						ui.handcardNumber?.updateCardnumber?.();
+					}, 1000);
+					if (Array.isArray(lib.onover) && !window.__shoushaHudOverBound) {
+						window.__shoushaHudOverBound = true;
+						lib.onover.push(() => {
+							if (window.__shoushaHudTicker) {
+								clearInterval(window.__shoushaHudTicker);
+								window.__shoushaHudTicker = null;
+							}
+						});
+					}
 				}
 
 				game.addVideo("createCardRoundTime");
@@ -1001,19 +1027,9 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 					game.addVideo("updateCardnumber", null, { cardNumber: limit });
 				};
 
-				if (node.node.cardNumber.interval) clearInterval(node.node.cardNumber.interval);
-				node.node.cardNumber.interval = setInterval(() => {
-					if (document.hidden) return;
-					ui.handcardNumber?.updateCardnumber();
-				}, 1000);
-				if (Array.isArray(lib.onover)) {
-					lib.onover.push(() => {
-						if (node.node.cardNumber?.interval) {
-							clearInterval(node.node.cardNumber.interval);
-							node.node.cardNumber.interval = null;
-						}
-					});
-				}
+				// 由共享 HUD 心跳（window.__shoushaHudTicker）统一刷新手牌数，避免重复定时器与 lib.onover 泄漏
+				ui.handcardNumber = node;
+				node.updateCardnumber?.();
 				game.addVideo("createhandcardNumber");
 				return node;
 			},
