@@ -6,6 +6,14 @@
 //   4. 内置经典场/排位赛/自由场/至尊场/欢乐斗地主二级选择页、将池与扩展武将包开关、主题与音效控制
 import { lib, game, ui } from 'noname';
 import { openShoushaGallery } from './shoushaGallery.js';
+import {
+	getAudioState,
+	getEffectiveVolume,
+	setChannelVolume,
+	setGlobalMuted,
+	onAudioChange,
+	playChannelPreview,
+} from './shoushaAudio.js';
 
 const EXT_NAME = '手杀原版UI';
 export const LOBBY_SPLASH_ID = 'shousha_lobby';
@@ -925,6 +933,75 @@ const LOBBY_CSS = `
 	padding-top: 10px;
 	border-top: 1px solid rgba(224, 184, 102, 0.22);
 }
+.sl-vol-card {
+	border-radius: 9px;
+	background: rgba(12, 8, 5, 0.56);
+	border: 1px solid rgba(224, 184, 102, 0.28);
+	padding: 9px 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.sl-vol-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.sl-vol-sub {
+	font-size: 11.5px;
+	color: rgba(243, 228, 195, 0.72);
+}
+.sl-vol-row {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+}
+.sl-vol-label {
+	width: 96px;
+	flex: 0 0 96px;
+	font-size: 12px;
+	color: #f3e4c3;
+	font-weight: 600;
+}
+.sl-vol-slider {
+	flex: 1 1 auto;
+	accent-color: #d9a03a;
+	cursor: pointer;
+	height: 5px;
+	margin: 0;
+}
+.sl-vol-val {
+	width: 38px;
+	flex: 0 0 38px;
+	text-align: right;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #f7dc96;
+}
+.sl-vol-mini {
+	flex: 0 0 auto;
+	min-width: 44px;
+	padding: 2px 8px;
+	border-radius: 6px;
+	border: 1px solid rgba(224, 184, 102, 0.48);
+	background: rgba(255, 214, 130, 0.1);
+	color: #f7dc96;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+}
+.sl-vol-mini:hover {
+	background: rgba(255, 214, 130, 0.24);
+}
+.sl-vol-mini.is-muted {
+	background: linear-gradient(180deg, rgba(188, 62, 44, 0.94), rgba(126, 34, 22, 0.96));
+	border-color: rgba(255, 198, 128, 0.82);
+	color: #fff5e0;
+}
+.sl-vol-spacer {
+	flex: 0 0 44px;
+}
 `;
 
 // ---------- 主大厅启动页类 ----------
@@ -943,6 +1020,7 @@ class ShoushaLobbySplash {
 		this.resizeObserver = null;
 		this.onKeyDown = null;
 		this.onUnlockAudio = null;
+		this.unsubAudio = null;
 		this.activeOverlay = null;
 		this.homeLayer = null;
 		this.subViewLayer = null;
@@ -2155,7 +2233,83 @@ class ShoushaLobbySplash {
 		extSec.append(eLabel, eWrap);
 		box.appendChild(extSec);
 
-		// 5. 大厅音乐与启动选项
+		// 5. 音量调节（实时生效）
+		const volSec = document.createElement('div');
+		volSec.className = 'sl-set-sec';
+		const vLabel = document.createElement('div');
+		vLabel.className = 'sl-set-label';
+		vLabel.textContent = '音量调节（实时生效）';
+		const volCard = document.createElement('div');
+		volCard.className = 'sl-vol-card';
+		const volState = getAudioState();
+
+		const vHead = document.createElement('div');
+		vHead.className = 'sl-vol-head';
+		const vSub = document.createElement('span');
+		vSub.className = 'sl-vol-sub';
+		vSub.textContent = '独立控制背景音乐、角色语音与卡牌/界面音效';
+		const muteBtn = document.createElement('button');
+		muteBtn.type = 'button';
+		muteBtn.className = 'sl-vol-mini';
+
+		const sliderRefs = [];
+		const syncSliders = st => {
+			muteBtn.textContent = st.muted ? '恢复声音' : '一键静音';
+			muteBtn.classList.toggle('is-muted', st.muted);
+			for (const ref of sliderRefs) {
+				ref.input.value = String(st[ref.channel]);
+				ref.valEl.textContent = st.muted ? '静音' : `${st[ref.channel]}%`;
+			}
+		};
+		muteBtn.onclick = () => {
+			syncSliders(setGlobalMuted(!getAudioState().muted));
+		};
+		vHead.append(vSub, muteBtn);
+		volCard.appendChild(vHead);
+
+		for (const ch of [
+			{ channel: 'bgm', label: '背景音乐', preview: false },
+			{ channel: 'voice', label: '角色语音', preview: true },
+			{ channel: 'sfx', label: '卡牌/界面音效', preview: true },
+		]) {
+			const row = document.createElement('div');
+			row.className = 'sl-vol-row';
+			const lbl = document.createElement('span');
+			lbl.className = 'sl-vol-label';
+			lbl.textContent = ch.label;
+			const input = document.createElement('input');
+			input.type = 'range';
+			input.min = '0';
+			input.max = '100';
+			input.step = '5';
+			input.className = 'sl-vol-slider';
+			input.value = String(volState[ch.channel]);
+			const valEl = document.createElement('span');
+			valEl.className = 'sl-vol-val';
+			input.addEventListener('input', () => {
+				syncSliders(setChannelVolume(ch.channel, Number(input.value)));
+			});
+			row.append(lbl, input, valEl);
+			if (ch.preview) {
+				const testBtn = document.createElement('button');
+				testBtn.type = 'button';
+				testBtn.className = 'sl-vol-mini';
+				testBtn.textContent = '试听';
+				testBtn.onclick = () => playChannelPreview(ch.channel);
+				row.appendChild(testBtn);
+			} else {
+				const sp = document.createElement('span');
+				sp.className = 'sl-vol-spacer';
+				row.appendChild(sp);
+			}
+			sliderRefs.push({ channel: ch.channel, input, valEl });
+			volCard.appendChild(row);
+		}
+		syncSliders(volState);
+		volSec.append(vLabel, volCard);
+		box.appendChild(volSec);
+
+		// 6. 大厅音乐与启动选项
 		const optSec = document.createElement('div');
 		optSec.className = 'sl-set-sec';
 		const oLabel = document.createElement('div');
@@ -2217,16 +2371,33 @@ class ShoushaLobbySplash {
 		const base = getLobbyBase();
 		const audio = new Audio(`${base}audio/outgame.mp3`);
 		audio.loop = true;
-		const vol = Number(lib.config?.volumn_background ?? 8);
-		audio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.55));
+		const initVol = Math.max(0, Math.min(1, getEffectiveVolume('bgm') * 0.65));
+		audio.volume = initVol;
+		audio.muted = initVol <= 0.001;
 		this.bgmAudio = audio;
 
 		const tryPlay = () => {
 			if (!this.bgmAudio || lib.config?.[MUSIC_CFG_KEY] === false || this.exiting) return;
+			const v = Math.max(0, Math.min(1, getEffectiveVolume('bgm') * 0.65));
+			this.bgmAudio.volume = v;
+			this.bgmAudio.muted = v <= 0.001;
+			if (v <= 0.001) return;
 			this.bgmAudio.play().catch(() => {
 				// 浏览器自动播放策略阻止时等待首次点击恢复
 			});
 		};
+
+		this.unsubAudio = onAudioChange(() => {
+			if (!this.bgmAudio || this.exiting) return;
+			const v = Math.max(0, Math.min(1, getEffectiveVolume('bgm') * 0.65));
+			this.bgmAudio.volume = v;
+			this.bgmAudio.muted = v <= 0.001;
+			if (v <= 0.001 || lib.config?.[MUSIC_CFG_KEY] === false) {
+				this.bgmAudio.pause();
+			} else if (this.bgmAudio.paused) {
+				this.bgmAudio.play().catch(() => {});
+			}
+		});
 
 		this.onUnlockAudio = () => {
 			if (this.bgmAudio && this.bgmAudio.paused && lib.config?.[MUSIC_CFG_KEY] !== false && !this.exiting) {
@@ -2239,9 +2410,10 @@ class ShoushaLobbySplash {
 
 	applyMusicState(enabled) {
 		if (!this.bgmAudio) return;
-		if (enabled) {
-			const vol = Number(lib.config?.volumn_background ?? 8);
-			this.bgmAudio.volume = Math.max(0, Math.min(1, (vol / 8) * 0.55));
+		const v = Math.max(0, Math.min(1, getEffectiveVolume('bgm') * 0.65));
+		this.bgmAudio.volume = v;
+		this.bgmAudio.muted = v <= 0.001;
+		if (enabled && v > 0.001) {
 			this.bgmAudio.play().catch(() => {});
 		} else {
 			this.bgmAudio.pause();
@@ -2251,16 +2423,19 @@ class ShoushaLobbySplash {
 	toggleMusic() {
 		const next = lib.config?.[MUSIC_CFG_KEY] === false;
 		saveCfg(MUSIC_CFG_KEY, next);
+		if (next && getEffectiveVolume('bgm') <= 0.001) {
+			setChannelVolume('bgm', 70);
+		}
 		this.applyMusicState(next);
 		this.showToast(next ? '已开启大厅音乐' : '已静音大厅音乐');
 	}
 
 	playSfx(fileName) {
 		try {
-			const vol = Number(lib.config?.volumn_audio ?? 8);
-			if (vol <= 0) return;
+			const v = Math.max(0, Math.min(1, getEffectiveVolume('sfx') * 0.75));
+			if (v <= 0.001) return;
 			const sfx = new Audio(`${getLobbyBase()}audio/${fileName}`);
-			sfx.volume = Math.max(0, Math.min(1, (vol / 8) * 0.65));
+			sfx.volume = v;
 			sfx.play().catch(() => {});
 		} catch {
 			// 忽略音效播放异常
@@ -2356,6 +2531,10 @@ class ShoushaLobbySplash {
 		}
 		if (this.onKeyDown) window.removeEventListener('keydown', this.onKeyDown);
 		if (this.onUnlockAudio) window.removeEventListener('pointerdown', this.onUnlockAudio);
+		if (this.unsubAudio) {
+			this.unsubAudio();
+			this.unsubAudio = null;
+		}
 		this.fadeOutAudio();
 
 		if (this.host) {

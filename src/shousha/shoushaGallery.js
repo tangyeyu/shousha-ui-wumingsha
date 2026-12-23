@@ -1,6 +1,7 @@
 // shoushaGallery.js — 手杀原版UI「武将图鉴 & 皮肤典藏」全屏模块
 // 支持在大厅启动页与对局中查看全部 26 官方包 + 扩展包武将、内置于 assets/skins/ 的 728 张皮肤、技能详情与一键换肤
 import { lib, game, get } from 'noname';
+import { getEffectiveVolume, onAudioChange } from './shoushaAudio.js';
 
 const EXT_NAME = '手杀原版UI';
 const HOST_ID = 'shousha-gallery-host';
@@ -107,10 +108,15 @@ function stopVoicePreview() {
 }
 
 function getPreviewVolume() {
-	const raw = Number(lib.config?.volumn_audio);
-	if (!Number.isFinite(raw) || raw <= 0) return 0.7;
-	return Math.max(0.35, Math.min(1, raw / 8));
+	return getEffectiveVolume('voice');
 }
+
+onAudioChange(() => {
+	if (!activeVoiceAudio) return;
+	const v = getEffectiveVolume('voice');
+	activeVoiceAudio.volume = v;
+	activeVoiceAudio.muted = v <= 0.001;
+});
 
 function playVoicePreview(voice, btnEl, shadow) {
 	if (!voice || !voice.url) {
@@ -120,6 +126,11 @@ function playVoicePreview(voice, btnEl, shadow) {
 	const isSameBtnPlaying = activeVoiceBtn === btnEl && activeVoiceAudio && !activeVoiceAudio.paused;
 	stopVoicePreview();
 	if (isSameBtnPlaying) return;
+
+	if (getPreviewVolume() <= 0.001) {
+		showToast(shadow, '当前角色语音已静音，可在控制台调高音量');
+		return;
+	}
 
 	const tryPlayUrl = (url, allowOggFallback) => {
 		const audio = new Audio(url);

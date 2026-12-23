@@ -1,8 +1,9 @@
 // shoushaChooseChar.js — 手杀原版选将界面增强模块（纯装饰与技能速览，不覆写任何模式选将逻辑）
 import { lib, get, ui } from 'noname';
+import { getEffectiveVolume } from './shoushaAudio.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.9.0';
+const EXT_VERSION = '1.10.0';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;
@@ -22,12 +23,12 @@ function loadChooseStylesheet() {
 
 function playHoverSfx() {
 	try {
-		const vol = Number(lib.config?.volumn_audio ?? 8);
-		if (vol <= 0) return;
+		const v = Math.max(0, Math.min(1, getEffectiveVolume('sfx') * 0.3));
+		if (v <= 0.001) return;
 		if (!cachedHoverSfx) {
 			cachedHoverSfx = new Audio(`${getExtBase()}assets/lobby/audio/TinyButton.mp3`);
 		}
-		cachedHoverSfx.volume = Math.max(0, Math.min(1, (vol / 8) * 0.25));
+		cachedHoverSfx.volume = v;
 		cachedHoverSfx.currentTime = 0;
 		cachedHoverSfx.play().catch(() => {});
 	} catch {

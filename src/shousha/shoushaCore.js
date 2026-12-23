@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.9.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.10.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -10,10 +10,17 @@ import { LOBBY_THEMES, LOBBY_SPLASH_ID, returnToShoushaLobby } from './shoushaLo
 import { initShoushaChooseChar } from './shoushaChooseChar.js';
 import { initShoushaControls } from './shoushaControls.js';
 import { openShoushaGallery } from './shoushaGallery.js';
+import {
+  getAudioState,
+  setChannelVolume,
+  setGlobalMuted,
+  installShoushaAudioMixer,
+  playChannelPreview,
+} from './shoushaAudio.js';
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.9.0';
+const EXT_VERSION = '1.10.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -697,6 +704,93 @@ function openPanel() {
   panes.visual.appendChild(layoutSwSec);
 
   // ---------------- Tab 3：操作与功能 ----------------
+  const volSec = createSection('音量调节（实时生效）');
+  const volCard = document.createElement('div');
+  volCard.className = 'shousha-vol-card';
+  const volState = getAudioState();
+
+  const volHead = document.createElement('div');
+  volHead.className = 'shousha-vol-head';
+  const volTip = document.createElement('span');
+  volTip.className = 'shousha-hint';
+  volTip.style.marginTop = '0';
+  volTip.textContent = '独立调节背景音乐、角色语音与卡牌/界面音效';
+
+  const muteBtn = document.createElement('button');
+  muteBtn.type = 'button';
+  muteBtn.className = 'shousha-vol-mini-btn';
+  const syncMuteBtn = (isMuted) => {
+    muteBtn.textContent = isMuted ? '恢复声音' : '一键静音';
+    muteBtn.classList.toggle('is-muted', isMuted);
+  };
+  syncMuteBtn(volState.muted);
+
+  const sliderRefs = [];
+  const syncAllSliders = (st) => {
+    syncMuteBtn(st.muted);
+    for (const ref of sliderRefs) {
+      const val = st[ref.channel];
+      ref.input.value = String(val);
+      ref.valEl.textContent = st.muted ? '静音' : `${val}%`;
+    }
+  };
+
+  muteBtn.onclick = () => {
+    const next = setGlobalMuted(!getAudioState().muted);
+    syncAllSliders(next);
+  };
+  volHead.append(volTip, muteBtn);
+  volCard.appendChild(volHead);
+
+  const channels = [
+    { channel: 'bgm', label: '背景音乐', preview: false },
+    { channel: 'voice', label: '角色语音', preview: true },
+    { channel: 'sfx', label: '卡牌/界面音效', preview: true },
+  ];
+  for (const ch of channels) {
+    const row = document.createElement('div');
+    row.className = 'shousha-vol-row';
+    const lbl = document.createElement('span');
+    lbl.className = 'shousha-vol-label';
+    lbl.textContent = ch.label;
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = '100';
+    input.step = '5';
+    input.className = 'shousha-vol-slider';
+    input.value = String(volState[ch.channel]);
+
+    const valEl = document.createElement('span');
+    valEl.className = 'shousha-vol-val';
+    valEl.textContent = volState.muted ? '静音' : `${volState[ch.channel]}%`;
+
+    input.addEventListener('input', () => {
+      const next = setChannelVolume(ch.channel, Number(input.value));
+      syncAllSliders(next);
+    });
+
+    row.append(lbl, input, valEl);
+    if (ch.preview) {
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'shousha-vol-mini-btn';
+      testBtn.textContent = '试听';
+      testBtn.onclick = () => playChannelPreview(ch.channel);
+      row.appendChild(testBtn);
+    } else {
+      const spacer = document.createElement('span');
+      spacer.className = 'shousha-vol-mini-spacer';
+      row.appendChild(spacer);
+    }
+
+    sliderRefs.push({ channel: ch.channel, input, valEl });
+    volCard.appendChild(row);
+  }
+  volSec.appendChild(volCard);
+  panes.control.appendChild(volSec);
+
   const opSwSec = createSection('核心功能开关（关闭即停用对应监听）');
   const opSw = document.createElement('div');
   opSw.className = 'shousha-switch-list';
@@ -1303,6 +1397,7 @@ export function initShoushaContent() {
     isPanelOpen,
     onReturnLobby: returnToShoushaLobby,
   });
+  installShoushaAudioMixer();
   wrapGameOver();
 
   setTimeout(() => {
