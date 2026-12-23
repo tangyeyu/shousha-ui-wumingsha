@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.2.1，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.3.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -10,6 +10,7 @@ import { LOBBY_THEMES, LOBBY_SPLASH_ID, returnToShoushaLobby } from './shoushaLo
 import { initShoushaChooseChar } from './shoushaChooseChar.js';
 import { initShoushaControls } from './shoushaControls.js';
 import { initShoushaHandFeel } from './shoushaHandFeel.js';
+import { initShoushaProAI } from './shoushaProAI.js';
 import { openShoushaGallery } from './shoushaGallery.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
 import { initShoushaSocial, openSocialPanel, throwShoushaReaction } from './shoushaSocial.js';
@@ -23,7 +24,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.2.1';
+const EXT_VERSION = '2.3.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -84,6 +85,12 @@ const PRESET_PHASE_TIPS = [
   { id: '1', label: '手杀提示' },
   { id: '2', label: '十周年' },
   { id: '3', label: 'OL 提示' },
+];
+
+const PRESET_PRO_AI_LEVELS = [
+  { id: 'off', label: '原版标准' },
+  { id: 'advanced', label: '进阶高手' },
+  { id: 'master', label: '宗师（推荐）' },
 ];
 
 const PRESET_GTBB = [
@@ -177,6 +184,7 @@ const SHOUSHA_STYLE_PRESET = {
   [`extension_${EXT_NAME}_doubleClickPlay`]: true,
   [`extension_${EXT_NAME}_dragUpPlay`]: true,
   [`extension_${EXT_NAME}_slideMultiSelect`]: true,
+  [`extension_${EXT_NAME}_proAiLevel`]: 'master',
   [`extension_${EXT_NAME}_versusFreeChooseFix`]: true,
   [`extension_${EXT_NAME}_lowPerfMode`]: false,
   [`extension_${EXT_NAME}_jindutiaoYangshi`]: '1',
@@ -835,6 +843,18 @@ function openPanel() {
   );
   opSwSec.appendChild(opSw);
   panes.control.appendChild(opSwSec);
+
+  const aiSec = createSection('AI 战术强度（即时生效，严格公平零作弊）');
+  aiSec.appendChild(
+    createChoiceGrid(PRESET_PRO_AI_LEVELS, lib.config?.[`extension_${EXT_NAME}_proAiLevel`] || 'master', (id) => {
+      saveCfg(`extension_${EXT_NAME}_proAiLevel`, id);
+    }),
+  );
+  const aiHint = document.createElement('div');
+  aiHint.className = 'shousha-hint';
+  aiHint.textContent = '宗师级优化：动态出牌顺序、铁索属性连招、先拆顺后酒杀、残血集火斩杀、防误伤队友、防瞎砍卖血将、防拆白银帮敌回血、无懈克制留牌、弃牌保命与身份/斗地主/2v2战略。';
+  aiSec.appendChild(aiHint);
+  panes.control.appendChild(aiSec);
 
   const barSec = createSection('局内进度条样式');
   barSec.appendChild(
@@ -1539,6 +1559,7 @@ export function initShoushaContent() {
   };
   initShoushaChooseChar();
   initShoushaHandFeel();
+  initShoushaProAI();
   initShoushaSocial();
   installVersusFreeChoosePatch();
   syncQuickFabVisibility();
