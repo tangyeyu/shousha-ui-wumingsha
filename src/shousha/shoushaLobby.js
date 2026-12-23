@@ -780,6 +780,23 @@ const LOBBY_CSS = `
 	filter: brightness(0.94);
 	transform: translate(-50%, -50%) scale(0.96);
 }
+/* 右下角 + 原版弹出菜单（bigmenu） */
+.sl-bigmenu-mask {
+	position: absolute;
+	inset: 0;
+	z-index: 22;
+	background: rgba(0, 0, 0, 0.56);
+	animation: sl-overlay-in 0.18s ease;
+}
+.sl-bigmenu-drawer {
+	position: absolute;
+	inset: 0;
+	animation: sl-bigmenu-up 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes sl-bigmenu-up {
+	from { transform: translateY(380px); opacity: 0.2; }
+	to { transform: translateY(0); opacity: 1; }
+}
 .sl-morale-wrap {
 	position: absolute;
 	left: 340px;
@@ -1458,7 +1475,7 @@ class ShoushaLobbySplash {
 			title: '大厅快捷菜单 (Alt+S)',
 			onClick: () => {
 				this.playSfx('Menu.mp3');
-				this.openSettingsDrawer();
+				this.openBigMenu();
 			},
 		});
 		if (menu1) under.appendChild(menu1);
@@ -2048,6 +2065,106 @@ class ShoushaLobbySplash {
 		}
 
 		this.mountSubView('paiweihome', layer);
+	}
+
+	async openBigMenu() {
+		if (!this.stageEl) return;
+		this.closeOverlay();
+		const spBase = `${getLobbyBase()}sprites/`;
+		let menuAtlas = this.atlases?.menu;
+		if (!menuAtlas) {
+			try {
+				menuAtlas = await loadAtlas('menu', `${spBase}menu.png`, `${spBase}menu.json`);
+				if (this.atlases) this.atlases.menu = menuAtlas;
+			} catch (err) {
+				console.error('[SHOUSHA-LOBBY] 加载菜单图集失败:', err);
+				this.openSettingsDrawer();
+				return;
+			}
+		}
+
+		const mask = document.createElement('div');
+		mask.className = 'sl-bigmenu-mask';
+		mask.addEventListener('click', ev => {
+			if (ev.target === mask) {
+				this.playSfx('TinyButton.mp3');
+				this.closeOverlay();
+			}
+		});
+
+		const drawer = document.createElement('div');
+		drawer.className = 'sl-bigmenu-drawer';
+
+		// 原版 bigmenu 底座（1103×397，底部贴齐 514 舞台底边）
+		const bgEl = createSpriteEl(menuAtlas, 'bigmenu', { x: 551.5, y: 315.5, scale: 1 });
+		if (bgEl) drawer.appendChild(bgEl);
+
+		const closeMenuAndRun = fn => {
+			this.closeOverlay();
+			fn();
+		};
+
+		// 与 bigmenu 圆槽逐像素对齐的按钮表
+		const items = [
+			// Row 0 (我的) y=155
+			{ frame: 'menuyi1', x: 238, y: 155 },
+			{ frame: 'menuyi2', x: 354, y: 155, title: '扩展将包与大厅设置', fn: () => this.openSettingsDrawer() },
+			{ frame: 'menuyi3', x: 470, y: 155, title: '切换大厅主题', fn: () => this.cycleTheme() },
+			{ frame: 'menuyi4', x: 586, y: 155, title: '经典场 · 身份/国战', fn: () => this.openModeHome('classic') },
+			{ frame: 'menuyi5', x: 703, y: 155, title: '排位赛 · 天梯段位', fn: () => this.openPaiweiHome() },
+			{ frame: 'menuyi6', x: 818, y: 155, title: '皮肤典藏 · 728 款内置皮肤', fn: () => openShoushaGallery({ mode: 'skins' }) },
+			// Row 1 y=233
+			{ frame: 'menuer1', x: 238, y: 233 },
+			// Row 2 (奖励) y=315
+			{ frame: 'menusan1', x: 238, y: 315 },
+			{ frame: 'menusan2', x: 354, y: 315 },
+			{ frame: 'menusan3', x: 470, y: 315 },
+			{ frame: 'menusan4', x: 586, y: 315, title: '武将图鉴 · 全部武将与配音试听', fn: () => openShoushaGallery({ mode: 'characters' }) },
+			// Row 3 (系统) y=394
+			{ frame: 'menusi1', x: 238, y: 394 },
+			{ frame: 'menusi2', x: 354, y: 394 },
+			{ frame: 'menusi3', x: 470, y: 394, title: '快捷键一览', fn: () => this.showToast('Alt+S 总控/音量 · Alt+C 记牌器 · Alt+H 回大厅 · 右键头像互动') },
+			{ frame: 'menusi4', x: 586, y: 394 },
+			{ frame: 'menusi5', x: 703, y: 394, title: '大厅设置 · 音量调节 / 主题 / 背景', fn: () => this.openSettingsDrawer() },
+			{ frame: 'menusi6', x: 818, y: 394, title: '大厅音乐开关', fn: () => this.toggleMusic() },
+			// Row 4 y=474
+			{ frame: 'menuwu1', x: 238, y: 474 },
+			{ frame: 'menuwu2', x: 354, y: 474 },
+			{ frame: 'menuwu3', x: 470, y: 474, title: '快速进入上次模式', fn: () => {
+				this.playSfx('QuickStart.mp3');
+				this.enterMode(lib.config?.mode || 'identity', null, null);
+			} },
+		];
+
+		for (const item of items) {
+			const el = createSpriteEl(menuAtlas, item.frame, { x: item.x, y: item.y, scale: 0.72 }, {
+				clickable: Boolean(item.fn),
+				title: item.title || '',
+				onClick: item.fn ? () => {
+					this.playSfx('TinyButton.mp3');
+					closeMenuAndRun(item.fn);
+				} : undefined,
+			});
+			if (el && !item.fn) {
+				el.style.opacity = '0.32';
+			}
+			if (el) drawer.appendChild(el);
+		}
+
+		const closeBtn = createSpriteEl(menuAtlas, 'pubbtn_close', { x: 1052, y: 468, scale: 0.72 }, {
+			clickable: true,
+			alt: '关闭',
+			title: '关闭菜单 (Esc)',
+			onClick: () => {
+				this.playSfx('TinyButton.mp3');
+				this.closeOverlay();
+			},
+		});
+		if (closeBtn) drawer.appendChild(closeBtn);
+
+		mask.appendChild(drawer);
+		this.stageEl.appendChild(mask);
+		this.activeOverlay = mask;
 	}
 
 	openSettingsDrawer() {

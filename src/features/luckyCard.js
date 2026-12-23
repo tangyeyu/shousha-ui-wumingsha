@@ -4,6 +4,20 @@
  */
 
 import { lib, game, ui, get, _status } from "noname";
+import { getEffectiveVolume } from "../shousha/shoushaAudio.js";
+
+function playLuckySfx() {
+	try {
+		const v = Math.max(0, Math.min(1, getEffectiveVolume("sfx") * 0.72));
+		if (v <= 0.001) return;
+		const extBase = window.decadeUIPath || `${lib.assetURL}extension/手杀原版UI/`;
+		const a = new Audio(`${extBase}assets/lobby/audio/Enter.mp3`);
+		a.volume = v;
+		a.play().catch(() => {});
+	} catch {
+		// 忽略音效异常
+	}
+}
 
 /**
  * UI工具类 - 管理换牌界面的显示和交互
@@ -63,11 +77,11 @@ class LuckyCardUI {
 	/** 设置确认按钮文案为"换牌" */
 	static setupConfirmButton() {
 		if (!ui.confirm?.childNodes?.length) return;
-		if (lib.config.extension_手杀原版UI_newDecadeStyle === "off") return;
-
 		const btn = ui.confirm.childNodes[0];
 		if (btn?.link === "ok") {
-			btn.innerHTML = "换牌";
+			btn.innerHTML = "手气换牌";
+			btn.classList.add("shousha-lucky-ok");
+			btn.title = "使用手气卡重新抽取初始手牌";
 		}
 	}
 
@@ -79,9 +93,9 @@ class LuckyCardUI {
 	 */
 	static getPromptText(freeChanges, luckyCards) {
 		if (freeChanges > 0) {
-			return `本场还可免费更换<span style='color:#00c853'>${freeChanges}次</span>手牌(剩余${luckyCards}张手气卡)`;
+			return `手气卡 · 本场还可免费更换 <span style='color:#ffd56b'>${freeChanges} 次</span> 手牌（剩余 ${luckyCards} 张）`;
 		}
-		return `每次更换消耗一张手气卡(剩余<span style='color:#00c853'>${luckyCards}</span>张手气卡)`;
+		return `手气卡 · 每次更换消耗 1 张（剩余 <span style='color:#ffd56b'>${luckyCards}</span> 张）`;
 	}
 
 	/**
@@ -243,6 +257,14 @@ class GameDrawLogic {
 		}
 
 		game.me._start_cards = game.me.getCards("h");
+		playLuckySfx();
+		const handZone = game.me.node?.handcards1;
+		if (handZone && !document.body.classList.contains("shousha-low-perf")) {
+			handZone.style.filter = "brightness(1.22)";
+			setTimeout(() => {
+				if (handZone) handZone.style.filter = "";
+			}, 260);
+		}
 
 		// 消耗资源
 		if (context.freeChanges > 0) {
@@ -316,6 +338,14 @@ async function cardChangeLoop(context) {
 			// 玩家取消换牌
 			LuckyCardUI.cleanup(dialog);
 			game.me._start_cards = game.me.getCards("h");
+		playLuckySfx();
+		const handZone = game.me.node?.handcards1;
+		if (handZone && !document.body.classList.contains("shousha-low-perf")) {
+			handZone.style.filter = "brightness(1.22)";
+			setTimeout(() => {
+				if (handZone) handZone.style.filter = "";
+			}, 260);
+		}
 			break;
 		}
 	}
@@ -360,7 +390,7 @@ export function setupLuckyCard() {
 			_status.connectMode ||
 			(lib.config.mode === "single" && _status.mode !== "wuxianhuoli") ||
 			(lib.config.mode === "doudizhu" && _status.mode === "online") ||
-			!["identity", "guozhan", "doudizhu", "single"].includes(lib.config.mode)
+			!["identity", "guozhan", "doudizhu", "single", "versus"].includes(lib.config.mode)
 		) {
 			context.changeCard = "disabled";
 		}

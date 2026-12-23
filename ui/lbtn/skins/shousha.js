@@ -199,6 +199,10 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 	 */
 	const showPaidui = () => {
 		if (!_status.gameStarted) return;
+		if (window.__shoushaBridge?.toggleCardCounter) {
+			window.__shoushaBridge.toggleCardCounter();
+			return;
+		}
 		game.pause2();
 
 		const cardsInfo = game.players
@@ -300,7 +304,14 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 			});
 		}
 		if (_distanceUpdateInterval) clearInterval(_distanceUpdateInterval);
-		_distanceUpdateInterval = setInterval(updateDistanceDisplay, 1000);
+		_distanceUpdateInterval = setInterval(() => {
+			if (document.hidden) return;
+			updateDistanceDisplay();
+		}, 1200);
+		if (Array.isArray(lib.onover) && !window.__shoushaDistOverBound) {
+			window.__shoushaDistOverBound = true;
+			lib.onover.push(closeDistanceDisplay);
+		}
 	};
 
 	/**
@@ -495,6 +506,8 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 			btn.onclick = () => {
 				if (lib.config["extension_说话_enable"]) {
 					game.showChatWordBackground?.();
+				} else if (window.__shoushaBridge?.openSocial) {
+					window.__shoushaBridge.openSocial();
 				} else {
 					game.showChatWordBackgroundX?.();
 				}
@@ -527,7 +540,22 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 			}
 
 			game.ui_identityShow_update = () => self.updateIdentityShow();
-			setInterval(() => game.ui_identityShow_update?.(), 1000);
+			if (window.__shoushaIdentityTimer) {
+				clearInterval(window.__shoushaIdentityTimer);
+			}
+			window.__shoushaIdentityTimer = setInterval(() => {
+				if (document.hidden) return;
+				game.ui_identityShow_update?.();
+			}, 1200);
+			if (Array.isArray(lib.onover) && !window.__shoushaIdentityOverBound) {
+				window.__shoushaIdentityOverBound = true;
+				lib.onover.push(() => {
+					if (window.__shoushaIdentityTimer) {
+						clearInterval(window.__shoushaIdentityTimer);
+						window.__shoushaIdentityTimer = null;
+					}
+				});
+			}
 		},
 
 		/**
@@ -678,6 +706,8 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 				bar.addEventListener("click", e => e.stopPropagation());
 				const actions = [
 					{ label: "手杀总控", fn: () => bridge.openPanel?.() },
+					{ label: "记牌器", fn: () => bridge.toggleCardCounter?.() },
+					{ label: "快捷互动", fn: () => bridge.openSocial?.() },
 					{ label: "武将图鉴", fn: () => bridge.openGallery?.({ mode: "characters" }) },
 					{ label: "返回大厅", fn: () => bridge.returnLobby?.() },
 				];

@@ -73,13 +73,12 @@
 	color: #fff;
 	text-align: left;
 	word-wrap: break-word;
-	background: rgba(0, 0, 0, 0.7);
+	background: rgba(14, 10, 7, 0.92);
 	border: 3px solid #4a90e2;
 	border-radius: 15px;
 	box-shadow:
 		0 6px 20px rgba(74, 144, 226, 0.3),
 		0 0 0 1px rgba(74, 144, 226, 0.1);
-	backdrop-filter: blur(5px);
 	pointer-events: auto;
 	z-index: 5;
 }

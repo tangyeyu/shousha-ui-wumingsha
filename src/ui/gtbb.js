@@ -184,18 +184,40 @@ export function initGTBB() {
 	applyStyles(div, div2, styleType === "1");
 
 	function showGTBB() {
+		if (document.hidden) return;
 		div2.innerHTML = createMarqueeHTML({ GTBBFont: extConfig });
 		div.show();
 		setTimeout(() => div.hide(), 15500);
 	}
 
-	const checkId = setInterval(() => {
-		if (!div.parentNode && ui.window) {
-			ui.window.appendChild(div);
-			clearInterval(checkId);
-			showGTBB();
-			window._gtbbInterval = setInterval(showGTBB, interval);
+	const stopGTBB = () => {
+		if (window._gtbbCheckId) {
+			clearTimeout(window._gtbbCheckId);
+			window._gtbbCheckId = null;
 		}
-	}, 5000);
-	window._gtbbCheckId = checkId;
+		if (window._gtbbInterval) {
+			clearInterval(window._gtbbInterval);
+			window._gtbbInterval = null;
+		}
+	};
+
+	let tries = 0;
+	const attach = () => {
+		if (div.parentNode) return;
+		if (ui.window) {
+			ui.window.appendChild(div);
+			showGTBB();
+			if (window._gtbbInterval) clearInterval(window._gtbbInterval);
+			window._gtbbInterval = setInterval(showGTBB, interval);
+			return;
+		}
+		if (++tries < 12) {
+			window._gtbbCheckId = setTimeout(attach, 1000);
+		}
+	};
+
+	if (Array.isArray(lib.onover)) {
+		lib.onover.push(stopGTBB);
+	}
+	attach();
 }

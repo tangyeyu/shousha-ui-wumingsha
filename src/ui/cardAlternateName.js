@@ -60,21 +60,39 @@ const bindObservers = () => {
  * @returns {void}
  */
 export function initCardAlternateNameVisible() {
-	// 清理已有的定时器
+	// 清理已有的重试定时器
 	if (window._cardAlternateNameVisibleTimer) {
-		clearInterval(window._cardAlternateNameVisibleTimer);
+		clearTimeout(window._cardAlternateNameVisibleTimer);
 		window._cardAlternateNameVisibleTimer = null;
 	}
 
-	// 轮询直到绑定成功
-	const tryBind = () => {
-		if (bindObservers()) {
-			clearInterval(window._cardAlternateNameVisibleTimer);
+	let attempts = 0;
+	const MAX_ATTEMPTS = 20;
+	let stopped = false;
+
+	const stop = () => {
+		stopped = true;
+		if (window._cardAlternateNameVisibleTimer) {
+			clearTimeout(window._cardAlternateNameVisibleTimer);
 			window._cardAlternateNameVisibleTimer = null;
 		}
 	};
 
-	window._cardAlternateNameVisibleTimer = setInterval(tryBind, POLL_INTERVAL);
+	const tryBind = () => {
+		if (stopped) return;
+		if (bindObservers()) {
+			stop();
+			return;
+		}
+		if (++attempts < MAX_ATTEMPTS) {
+			window._cardAlternateNameVisibleTimer = setTimeout(tryBind, POLL_INTERVAL);
+		}
+	};
+
+	lib.announce?.subscribe?.("gameStart", tryBind);
+	if (Array.isArray(lib.onover)) {
+		lib.onover.push(stop);
+	}
 	tryBind();
 
 	if (window.decadeUI) {

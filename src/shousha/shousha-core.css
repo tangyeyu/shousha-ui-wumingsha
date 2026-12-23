@@ -1,4 +1,4 @@
-/* shousha-core v1.10.0 — 手杀（移动版）统一暗金木纹设计系统、4标签控制台与MVP结算卡（Shadow DOM 隔离） */
+/* shousha-core v2.0.0 — 手杀（移动版）统一暗金木纹设计系统、4标签控制台与MVP结算卡（Shadow DOM 隔离） */
 
 :host {
 	all: initial;
@@ -528,8 +528,11 @@
 	z-index: 20;
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	padding: 7px 14px;
+	justify-content: center;
+	flex-wrap: wrap;
+	max-width: 92%;
+	gap: 8px;
+	padding: 6px 12px;
 	border-radius: 999px;
 	background: linear-gradient(180deg, rgba(44, 30, 19, 0.94), rgba(20, 13, 8, 0.96));
 	border: 1.5px solid rgba(232, 190, 102, 0.78);
@@ -541,11 +544,11 @@
 	background: linear-gradient(180deg, rgba(164, 114, 38, 0.34), rgba(88, 56, 16, 0.45));
 	color: #ffe8ad;
 	border-radius: 999px;
-	padding: 5px 14px;
+	padding: 4px 12px;
 	font-family: "shousha", "Microsoft YaHei", sans-serif;
-	font-size: 13px;
+	font-size: 12.5px;
 	font-weight: 700;
-	letter-spacing: 1px;
+	letter-spacing: 0.5px;
 	cursor: pointer;
 	white-space: nowrap;
 	transition: filter 0.14s ease, transform 0.14s ease;

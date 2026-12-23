@@ -5,6 +5,7 @@
 //   Esc         优先关闭总控面板；否则一键清空已选牌/目标/技能或点「取消」
 //   右键        在牌桌/手牌区流畅取消选中（不突然暂停整局）
 //   Alt+S       打开/关闭手杀总控面板
+//   Alt+C       打开/关闭手杀记牌器
 //   Alt+H       一键返回手杀主大厅
 import { lib, game, ui, _status } from 'noname';
 
@@ -107,7 +108,7 @@ function cancelSelectionOrClickCancel() {
 	return false;
 }
 
-export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, onReturnLobby }) {
+export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, onReturnLobby, onToggleCounter }) {
 	if (window.__shoushaControlsBound) return;
 	window.__shoushaControlsBound = true;
 
@@ -119,6 +120,13 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 		if (ev.altKey && (ev.key === 's' || ev.key === 'S')) {
 			ev.preventDefault();
 			onTogglePanel?.();
+			return;
+		}
+
+		// Alt+C：开关手杀记牌器
+		if (ev.altKey && (ev.key === 'c' || ev.key === 'C')) {
+			ev.preventDefault();
+			onToggleCounter?.();
 			return;
 		}
 
@@ -177,6 +185,11 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 		}
 		if (lib.config?.extension_手杀原版UI_keyboardControls === false) return;
 		const target = ev.target;
+		// 右键其他角色头像交由快捷互动菜单（鲜花/鸡蛋）处理
+		const playerNode = target?.closest?.('.player');
+		if (playerNode && playerNode !== game.me && playerNode.node !== game.me?.node) {
+			return;
+		}
 		const onArena = target?.closest?.('#arena') || target === document.body;
 		if (!onArena) return;
 		if (cancelSelectionOrClickCancel()) {

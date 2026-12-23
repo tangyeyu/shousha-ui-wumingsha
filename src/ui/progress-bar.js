@@ -283,6 +283,11 @@ export function initPrecontentUI() {
 		const interval = parseFloat(lib.config.extension_手杀原版UI_jindutiaoST);
 
 		window.timer = setInterval(() => {
+			if (document.hidden) return;
+			if (!container.isConnected) {
+				clearTimer("timer");
+				return;
+			}
 			boxTime.style.width = `${boxTime.data}px`;
 			boxTime.style.backgroundColor = boxTime.data <= RED_THRESHOLD ? "rgba(230,56,65,0.88)" : "rgb(230,151,91)";
 			if (--boxTime.data === 0) {
@@ -293,6 +298,11 @@ export function initPrecontentUI() {
 
 		if (window.jindutiaoTeshu && boxTime2 && imgBg3) {
 			window.timer2 = setInterval(() => {
+				if (document.hidden) return;
+				if (!container.isConnected) {
+					clearTimer("timer2");
+					return;
+				}
 				boxTime2.style.width = `${--boxTime2.data}px`;
 				if (boxTime2.data === 0) {
 					clearTimer("timer2");
@@ -423,6 +433,11 @@ const setupWatcher = config => {
 
 		const id = `timerai_${player.playerid}`;
 		window[id] = setInterval(() => {
+			if (document.hidden) return;
+			if (!container.isConnected) {
+				clearTimer(id);
+				return;
+			}
 			boxTime.style.width = `${--boxTime.data}px`;
 			if (boxTime.data === 0) {
 				clearTimer(id);
@@ -529,7 +544,7 @@ const setupWatcher = config => {
 	let waitStart = null;
 	const stop = () => {
 		if (waitStart) {
-			clearInterval(waitStart);
+			clearTimeout(waitStart);
 			waitStart = null;
 		}
 		if (watcher) {
@@ -548,13 +563,21 @@ const setupWatcher = config => {
 		hideAllAI();
 	};
 
-	waitStart = setInterval(() => {
+	const tryStart = () => {
+		if (watcher) return;
 		if (_status.gameStarted) {
-			clearInterval(waitStart);
-			waitStart = null;
+			if (waitStart) {
+				clearTimeout(waitStart);
+				waitStart = null;
+			}
 			start();
+		} else {
+			waitStart = setTimeout(tryStart, CHECK_INTERVAL);
 		}
-	}, CHECK_INTERVAL);
+	};
+
+	lib.announce?.subscribe?.("gameStart", tryStart);
+	tryStart();
 
 	lib.onover.push(stop);
 };

@@ -4,10 +4,11 @@ import { getEffectiveVolume } from './shoushaAudio.js';
 import { normalizeCharacterButton } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.10.1';
+const EXT_VERSION = '2.0.0';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;
+let cachedSwapSfx = null;
 
 function getExtBase() {
 	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
@@ -32,6 +33,21 @@ function playHoverSfx() {
 		cachedHoverSfx.volume = v;
 		cachedHoverSfx.currentTime = 0;
 		cachedHoverSfx.play().catch(() => {});
+	} catch {
+		// 忽略音效播放异常
+	}
+}
+
+function playSwapSfx() {
+	try {
+		const v = Math.max(0, Math.min(1, getEffectiveVolume('sfx') * 0.65));
+		if (v <= 0.001) return;
+		if (!cachedSwapSfx) {
+			cachedSwapSfx = new Audio(`${getExtBase()}assets/lobby/audio/Enter.mp3`);
+		}
+		cachedSwapSfx.volume = v;
+		cachedSwapSfx.currentTime = 0;
+		cachedSwapSfx.play().catch(() => {});
 	} catch {
 		// 忽略音效播放异常
 	}
@@ -242,6 +258,20 @@ export function initShoushaChooseChar() {
 			attributeFilter: ['class'],
 		});
 		scanArena();
+
+		// 选将阶段点击「换将 / 自由选将」控制按钮时播放手杀清脆提示音
+		if (!arenaEl.dataset.shoushaSwapSfxBound) {
+			arenaEl.dataset.shoushaSwapSfxBound = '1';
+			arenaEl.addEventListener('click', ev => {
+				if (!arenaEl.classList.contains('choose-character')) return;
+				const ctrl = ev.target?.closest?.('#dui-controls .control');
+				if (!ctrl) return;
+				const txt = (ctrl.textContent || '').trim();
+				if (/换将|自由选将/.test(txt)) {
+					playSwapSfx();
+				}
+			}, { passive: true });
+		}
 	};
 
 	tryAttach();

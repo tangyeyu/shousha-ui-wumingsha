@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v1.10.1，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.0.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -10,6 +10,8 @@ import { LOBBY_THEMES, LOBBY_SPLASH_ID, returnToShoushaLobby } from './shoushaLo
 import { initShoushaChooseChar } from './shoushaChooseChar.js';
 import { initShoushaControls } from './shoushaControls.js';
 import { openShoushaGallery } from './shoushaGallery.js';
+import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
+import { initShoushaSocial, openSocialPanel } from './shoushaSocial.js';
 import {
   getAudioState,
   setChannelVolume,
@@ -20,7 +22,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '1.10.1';
+const EXT_VERSION = '2.0.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -833,7 +835,7 @@ function openPanel() {
   );
   const keyHint = document.createElement('div');
   keyHint.className = 'shousha-hint';
-  keyHint.textContent = '常驻快捷键：Alt+S 打开/关闭控制台 · Alt+H 返回大厅 · 1-9 选牌 · Space 确定/结束出牌 · 右键/Esc 取消选中';
+  keyHint.textContent = '常驻快捷键：Alt+S 控制台 · Alt+C 记牌器 · Alt+H 回大厅 · 右键角色头像 鲜花/鸡蛋互动 · 1-9 选牌 · Space 确定/结束';
   tipSec.appendChild(keyHint);
   panes.control.appendChild(tipSec);
 
@@ -1242,14 +1244,22 @@ function migrateLegacySkinPaths() {
   let migrated = 0;
   for (const key of Object.keys(skinCfg)) {
     const rec = skinCfg[key];
-    if (Array.isArray(rec) && typeof rec[1] === 'string' && rec[1].startsWith(oldPrefix)) {
-      rec[1] = `${newPrefix}${rec[1].slice(oldPrefix.length)}`;
+    if (!Array.isArray(rec) || typeof rec[1] !== 'string') continue;
+    let nextPath = rec[1];
+    if (nextPath.startsWith(oldPrefix)) {
+      nextPath = `${newPrefix}${nextPath.slice(oldPrefix.length)}`;
+    }
+    if (nextPath.startsWith(newPrefix) && /\.(jpg|jpeg|png)$/i.test(nextPath)) {
+      nextPath = nextPath.replace(/\.(jpg|jpeg|png)$/i, '.webp');
+    }
+    if (nextPath !== rec[1]) {
+      rec[1] = nextPath;
       migrated++;
     }
   }
   if (migrated > 0) {
     saveCfg('skin', skinCfg);
-    console.log(`[SHOUSHA-UI] migrated ${migrated} legacy skin path(s) to plugin assets/skins/`);
+    console.log(`[SHOUSHA-UI] migrated ${migrated} skin path(s) to assets/skins/*.webp`);
   }
 }
 
@@ -1387,8 +1397,12 @@ export function initShoushaContent() {
     openPanel,
     openGallery: openShoushaGallery,
     returnLobby: returnToShoushaLobby,
+    openCardCounter,
+    toggleCardCounter,
+    openSocial: openSocialPanel,
   };
   initShoushaChooseChar();
+  initShoushaSocial();
   installVersusFreeChoosePatch();
   syncQuickFabVisibility();
   initShoushaControls({
@@ -1396,6 +1410,7 @@ export function initShoushaContent() {
     onClosePanel: closePanel,
     isPanelOpen,
     onReturnLobby: returnToShoushaLobby,
+    onToggleCounter: toggleCardCounter,
   });
   installShoushaAudioMixer();
   wrapGameOver();
