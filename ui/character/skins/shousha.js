@@ -136,6 +136,9 @@ export function createShoushaCharacterPlugin(lib, game, ui, get, ai, _status, ap
 
 			this.createRateDisplay(fightbg, player, randomData);
 			this._createViewCardButton(blackBg1, player, randomData, container);
+			if (player && player !== game.me) {
+				this._createThrowBar(blackBg1, player, container);
+			}
 			this.createCharacterCards(blackBg2, rightPane, player);
 
 			const nickname = player.nickname || (player === game.me ? lib.config.connect_nickname : get.translation(player.name));
@@ -143,6 +146,41 @@ export function createShoushaCharacterPlugin(lib, game, ui, get, ai, _status, ap
 			dengji.textContent = `Lv：${player === game.me ? 220 : randomData.level}`;
 
 			this.createSkillList(rightPane, player, container);
+		},
+
+		/**
+		 * 创建原版手杀鲜花/鸡蛋/拖鞋/美酒快捷互动按钮栏
+		 * @private
+		 */
+		_createThrowBar(parent, player, mainContainer) {
+			const bar = ui.create.div(".shousha-char-throw-bar", parent);
+			const items = [
+				{ type: "flower", img: "xianhua.png", title: "送鲜花" },
+				{ type: "egg", img: "jidan.png", title: "砸鸡蛋" },
+				{ type: "shoe", img: "tuoxie.png", title: "鸡蛋拖鞋" },
+				{ type: "wine", img: "meijiu.png", title: "鲜花酒杯" },
+			];
+			const chatBase = `${lib.assetURL}extension/手杀原版UI/ui/assets/chat/`;
+			items.forEach(item => {
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.className = "shousha-char-throw-btn";
+				btn.title = item.title;
+				const icon = document.createElement("img");
+				icon.src = `${chatBase}${item.img}`;
+				icon.alt = item.title;
+				btn.appendChild(icon);
+				btn.addEventListener("click", ev => {
+					ev.stopPropagation();
+					mainContainer.delete();
+					if (window.__shoushaBridge?.throwReaction) {
+						window.__shoushaBridge.throwReaction(player, item.type);
+					} else if (game.me?.throwEmotion) {
+						game.me.throwEmotion(player, item.type);
+					}
+				});
+				bar.appendChild(btn);
+			});
 		},
 
 		/**

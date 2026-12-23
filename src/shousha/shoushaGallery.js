@@ -1273,6 +1273,9 @@ function buildStyles() {
 }
 .sg-voice-btn {
 	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	padding: 3px 10px;
 	border-radius: 999px;
 	border: 1px solid rgba(226, 184, 96, 0.52);
@@ -1285,6 +1288,21 @@ function buildStyles() {
 }
 .sg-voice-btn:hover {
 	background: rgba(255, 214, 130, 0.25);
+}
+.sg-skin-frame {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: fill;
+	pointer-events: none;
+	z-index: 2;
+}
+.sg-voice-ico {
+	width: 14px;
+	height: 14px;
+	object-fit: contain;
+	pointer-events: none;
 }
 .sg-voice-btn.is-playing {
 	background: linear-gradient(180deg, #d89b32, #8e5a14);
@@ -1791,7 +1809,11 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			const randVoiceBtn = document.createElement('button');
 			randVoiceBtn.type = 'button';
 			randVoiceBtn.className = 'sg-voice-btn';
-			randVoiceBtn.textContent = '🔊 随机试听';
+			const rvIco = document.createElement('img');
+			rvIco.className = 'sg-voice-ico';
+			rvIco.src = `${getExtBase()}assets/gallery/chr_spell_voice.png`;
+			rvIco.alt = '';
+			randVoiceBtn.append(rvIco, document.createTextNode('随机试听'));
 			randVoiceBtn.addEventListener('click', () => {
 				const v = dedupedAllVoices[allIdx % dedupedAllVoices.length];
 				allIdx++;
@@ -1848,7 +1870,11 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 					const playBtn = document.createElement('button');
 					playBtn.type = 'button';
 					playBtn.className = 'sg-voice-btn';
-					playBtn.textContent = '🔊 试听';
+					const spIco = document.createElement('img');
+					spIco.className = 'sg-voice-ico';
+					spIco.src = `${getExtBase()}assets/gallery/chr_spell_voice.png`;
+					spIco.alt = '';
+					playBtn.append(spIco, document.createTextNode('试听'));
 					playBtn.addEventListener('click', () => {
 						const v = voices[skIdx % voices.length];
 						skIdx++;
@@ -1897,7 +1923,11 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 			const dieBtn = document.createElement('button');
 			dieBtn.type = 'button';
 			dieBtn.className = 'sg-voice-btn';
-			dieBtn.textContent = '🔊 试听阵亡';
+			const dIco = document.createElement('img');
+			dIco.className = 'sg-voice-ico';
+			dIco.src = `${getExtBase()}assets/gallery/chr_spell_voice.png`;
+			dIco.alt = '';
+			dieBtn.append(dIco, document.createTextNode('试听阵亡'));
 			dieBtn.addEventListener('click', () => {
 				const v = dieVoices[dieIdx % dieVoices.length];
 				dieIdx++;
@@ -2137,6 +2167,14 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				img.src = sk.url;
 				bindAdaptiveImgPosition(img);
 				art.appendChild(img);
+
+				const frameList = ['skin_frm_cs.png', 'skin_frm_ss.png', 'skin_frm_xy.png', 'skin_frm_jl.png'];
+				const fIdx = Math.abs((sk.skinName || '').length + (sk.charId || '').length) % frameList.length;
+				const frm = document.createElement('img');
+				frm.className = 'sg-skin-frame';
+				frm.src = `${getExtBase()}assets/gallery/${frameList[fIdx]}`;
+				frm.alt = '';
+				art.appendChild(frm);
 
 				if (gInfo) {
 					const gb = document.createElement('span');

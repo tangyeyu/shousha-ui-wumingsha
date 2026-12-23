@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.1.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.2.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -12,7 +12,7 @@ import { initShoushaControls } from './shoushaControls.js';
 import { initShoushaHandFeel } from './shoushaHandFeel.js';
 import { openShoushaGallery } from './shoushaGallery.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
-import { initShoushaSocial, openSocialPanel } from './shoushaSocial.js';
+import { initShoushaSocial, openSocialPanel, throwShoushaReaction } from './shoushaSocial.js';
 import {
   getAudioState,
   setChannelVolume,
@@ -23,7 +23,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.1.0';
+const EXT_VERSION = '2.2.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -1030,6 +1030,15 @@ function resolveMvpPortraitUrl(charId) {
   return `${assetBase}image/character/${charId}.jpg`;
 }
 
+function getPlayerStatSum(player, key) {
+  let sum = 0;
+  const stats = Array.isArray(player?.stat) ? player.stat : [];
+  for (const s of stats) {
+    if (s && Number.isFinite(Number(s[key]))) sum += Number(s[key]);
+  }
+  return sum;
+}
+
 function showMvpBanner(result) {
   if (lib.config?.[`extension_${EXT_NAME}_mvpBanner`] === false) return;
   const shadow = getShadowContainer();
@@ -1038,16 +1047,21 @@ function showMvpBanner(result) {
 
   const isWin = result === true;
   const isLose = result === false;
-  const bgName = isWin ? 'victoryBg.png' : (isLose ? 'failBg.png' : 'victoryBg.png');
+  const bgName = isWin ? 'victoryBg.png' : 'failBg.png';
   const titleName = isWin ? 'victory.png' : (isLose ? 'fail.png' : 'tie.png');
 
   const mvp = pickMvpPlayer(isWin);
   const charId = mvp?.name || '';
   const charName = (charId && lib.translate?.[charId]) || '无名武将';
-  const identityTxt = mvp?.identity ? (lib.translate?.[mvp.identity] || mvp.identity) : '';
-  const aliveTxt = mvp?.isAlive?.() ? '存活' : '阵亡';
-  const roundTxt = `第 ${Math.max(1, Number(game.roundNumber) || 1)} 轮`;
-  const mvpBase = `${getExtBase()}assets/mvp/image/`;
+  const mvpGroup = mvp?.group || 'qun';
+  const mvpIdentity = mvp?.identity || '';
+  const roundNum = Math.max(1, Number(game.roundNumber) || 1);
+  const mvpDamage = getPlayerStatSum(mvp, 'damage');
+  const mvpKill = getPlayerStatSum(mvp, 'kill');
+  const curModeLabel = MODE_LABELS[lib.config?.mode] || lib.config?.mode || '经典场';
+
+  const mvpImgBase = `${getExtBase()}assets/mvp/image/`;
+  const mvpImagesBase = `${getExtBase()}assets/mvp/images/`;
 
   const mask = document.createElement('div');
   mask.id = 'shousha-mvp-mask';
@@ -1056,26 +1070,72 @@ function showMvpBanner(result) {
     if (ev.target === mask) mask.remove();
   });
 
-  const card = document.createElement('div');
-  card.className = 'shousha-mvp-card';
-  card.style.backgroundImage = `url("${mvpBase}${bgName}")`;
+  const dialog = document.createElement('div');
+  dialog.className = 'shousha-mvp-dialog';
+  dialog.style.backgroundImage = `url("${mvpImgBase}dialog.png")`;
 
+  const titleBar = document.createElement('div');
+  titleBar.className = 'shousha-mvp-title-bar';
+  titleBar.style.backgroundImage = `url("${mvpImgBase}${bgName}")`;
   const titleImg = document.createElement('img');
   titleImg.className = 'shousha-mvp-title-img';
-  titleImg.src = `${mvpBase}${titleName}`;
+  titleImg.src = `${mvpImgBase}${titleName}`;
   titleImg.alt = isWin ? '胜利' : (isLose ? '失败' : '平局');
+  titleBar.appendChild(titleImg);
 
-  const stage = document.createElement('div');
-  stage.className = 'shousha-mvp-stage';
+  const body = document.createElement('div');
+  body.className = 'shousha-mvp-body';
 
-  const portraitBox = document.createElement('div');
-  portraitBox.className = 'shousha-mvp-portrait-box';
+  const banner = document.createElement('div');
+  banner.className = 'shousha-mvp-hongqi';
+  banner.style.backgroundImage = `url("${mvpImgBase}hongqi.png")`;
+  const bTitle = document.createElement('div');
+  bTitle.className = 'shousha-mvp-hq-title';
+  bTitle.textContent = isWin ? '胜 利' : (isLose ? '失 败' : '平 局');
+  banner.appendChild(bTitle);
+  for (const [k, v] of [
+    ['模式', curModeLabel],
+    ['轮数', `第 ${roundNum} 轮`],
+    ['伤害', `${mvpDamage}`],
+    ['击杀', `${mvpKill}`],
+    ['状态', mvp?.isAlive?.() ? '存活' : '阵亡'],
+  ]) {
+    const r = document.createElement('div');
+    r.className = 'shousha-mvp-hq-row';
+    const lk = document.createElement('span');
+    lk.textContent = k;
+    const rv = document.createElement('strong');
+    rv.textContent = v;
+    r.append(lk, rv);
+    banner.appendChild(r);
+  }
+
+  const center = document.createElement('div');
+  center.className = 'shousha-mvp-center';
+
+  const ribbon = document.createElement('div');
+  ribbon.className = 'shousha-mvp-ribbon';
+  const rLeft = document.createElement('img');
+  rLeft.src = `${mvpImagesBase}piaodai_zuo.png`;
+  rLeft.alt = '';
+  const rMid = document.createElement('img');
+  rMid.className = 'shousha-mvp-ribbon-mid';
+  rMid.src = `${mvpImagesBase}quanchangzuijia.png`;
+  rMid.alt = '全场最佳';
+  const rRight = document.createElement('img');
+  rRight.src = `${mvpImagesBase}piaodai_you.png`;
+  rRight.alt = '';
+  ribbon.append(rLeft, rMid, rRight);
+
+  const frameWrap = document.createElement('div');
+  frameWrap.className = 'shousha-mvp-frame-wrap';
   const pImg = document.createElement('img');
-  pImg.alt = charName;
+  pImg.className = 'shousha-mvp-portrait';
   const primaryUrl = resolveMvpPortraitUrl(charId);
   const defaultCharUrl = `${lib.assetURL || ''}image/character/${charId}.jpg`;
   const fallbackUrl = `${lib.assetURL || ''}image/character/default_silhouette_male.jpg`;
   pImg.src = primaryUrl;
+  pImg.alt = charName;
   pImg.addEventListener('load', () => {
     if (pImg.naturalWidth > 0 && pImg.naturalHeight / pImg.naturalWidth >= 1.62) {
       pImg.style.objectPosition = 'center bottom';
@@ -1090,37 +1150,90 @@ function showMvpBanner(result) {
       pImg.src = fallbackUrl;
     }
   });
-  portraitBox.appendChild(pImg);
 
-  const infoCol = document.createElement('div');
-  infoCol.className = 'shousha-mvp-info';
+  const borderImg = document.createElement('img');
+  borderImg.className = 'shousha-mvp-border';
+  borderImg.src = `${mvpImagesBase}border_${mvpGroup}.png`;
+  borderImg.alt = '';
+  borderImg.addEventListener('error', () => {
+    borderImg.src = `${mvpImagesBase}border_qun.png`;
+  });
 
-  const row = document.createElement('div');
-  row.className = 'shousha-mvp-row';
-  const mvpIcon = document.createElement('img');
-  mvpIcon.className = 'shousha-mvp-badge';
-  mvpIcon.src = `${mvpBase}mvp.png`;
-  mvpIcon.alt = 'MVP';
-  const nameSpan = document.createElement('span');
-  nameSpan.textContent = isWin || isLose ? charName : '势均力敌 · 平局';
-  row.append(mvpIcon, nameSpan);
+  frameWrap.append(pImg, borderImg);
 
-  const meta = document.createElement('div');
-  meta.className = 'shousha-mvp-meta';
-  for (const txt of [
-    isWin ? '本场胜利' : (isLose ? '惜败收场' : '平局结束'),
-    identityTxt ? `身份：${identityTxt}` : null,
-    charId ? aliveTxt : null,
-    roundTxt,
-  ].filter(Boolean)) {
-    const tag = document.createElement('span');
-    tag.className = 'shousha-mvp-tag';
-    tag.textContent = txt;
-    meta.appendChild(tag);
+  if (mvpIdentity) {
+    const idImg = document.createElement('img');
+    idImg.className = 'shousha-mvp-id';
+    idImg.src = `${mvpImgBase}identity/identity_${mvpIdentity}.png`;
+    idImg.alt = '';
+    idImg.addEventListener('error', () => idImg.remove());
+    frameWrap.appendChild(idImg);
   }
 
-  infoCol.append(row, meta);
-  stage.append(portraitBox, infoCol);
+  if (mvp === game.me) {
+    const meTag = document.createElement('img');
+    meTag.className = 'shousha-mvp-me-tag';
+    meTag.src = `${mvpImagesBase}mvp_me_tag.png`;
+    meTag.alt = '本人';
+    meTag.addEventListener('error', () => meTag.remove());
+    frameWrap.appendChild(meTag);
+  }
+
+  const stars = document.createElement('div');
+  stars.className = 'shousha-mvp-stars';
+  for (let i = 0; i < 5; i++) {
+    const st = document.createElement('img');
+    st.src = `${mvpImagesBase}chr_star_on.png`;
+    st.alt = '';
+    stars.appendChild(st);
+  }
+
+  const rankRow = document.createElement('div');
+  rankRow.className = 'shousha-mvp-rank-row';
+  const rankBadge = document.createElement('img');
+  rankBadge.src = `${mvpImagesBase}dayuanshuai.png`;
+  rankBadge.alt = '';
+  rankBadge.addEventListener('error', () => rankBadge.remove());
+  const nameTxt = document.createElement('span');
+  nameTxt.textContent = isWin || isLose ? charName : '势均力敌 · 平局';
+  rankRow.append(rankBadge, nameTxt);
+
+  center.append(ribbon, frameWrap, stars, rankRow);
+
+  const board = document.createElement('div');
+  board.className = 'shousha-mvp-board';
+  const tbl = document.createElement('table');
+  const thead = document.createElement('tr');
+  for (const h of ['武将', '身份', '伤害', '杀敌', '状态']) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    thead.appendChild(th);
+  }
+  tbl.appendChild(thead);
+
+  const allList = [];
+  if (Array.isArray(game.players)) allList.push(...game.players);
+  if (Array.isArray(game.dead)) allList.push(...game.dead);
+  allList.slice(0, 8).forEach(p => {
+    const tr = document.createElement('tr');
+    if (p === mvp) tr.className = 'is-mvp';
+    const cells = [
+      (p.name && lib.translate?.[p.name]) || p.name || '-',
+      (p.identity && lib.translate?.[p.identity]) || p.identity || '-',
+      String(getPlayerStatSum(p, 'damage')),
+      String(getPlayerStatSum(p, 'kill')),
+      p.isAlive?.() ? '存活' : '阵亡',
+    ];
+    cells.forEach(val => {
+      const td = document.createElement('td');
+      td.textContent = val;
+      tr.appendChild(td);
+    });
+    tbl.appendChild(tr);
+  });
+  board.appendChild(tbl);
+
+  body.append(banner, center, board);
 
   const actions = document.createElement('div');
   actions.className = 'shousha-mvp-actions';
@@ -1144,8 +1257,8 @@ function showMvpBanner(result) {
     mkAct('查看原结算', '', () => mask.remove()),
   );
 
-  card.append(titleImg, stage, actions);
-  mask.appendChild(card);
+  dialog.append(titleBar, body, actions);
+  mask.appendChild(dialog);
   shadow.appendChild(mask);
 }
 
@@ -1414,6 +1527,7 @@ export function initShoushaContent() {
     openCardCounter,
     toggleCardCounter,
     openSocial: openSocialPanel,
+    throwReaction: throwShoushaReaction,
   };
   initShoushaChooseChar();
   initShoushaHandFeel();

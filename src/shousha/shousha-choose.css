@@ -339,6 +339,7 @@
 #arena.decadeUI.choose-character .dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected::before,
 #arena.decadeUI .dialog.shousha-choose-dialog:not(.scroll3):not(.shousha-freechoose-dialog) .buttons > .button.character.decadeUI.selected::before {
 	opacity: 1 !important;
+	background: url("../../assets/choose/game_arena_self_selected_new.png") center / 100% 100% no-repeat !important;
 	animation: shousha-glow-pulse 1.5s ease-in-out infinite alternate;
 }
 

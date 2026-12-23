@@ -1,4 +1,4 @@
-/* shousha-core v2.1.0 — 手杀（移动版）统一暗金木纹设计系统、4标签控制台与MVP结算卡（Shadow DOM 隔离） */
+/* shousha-core v2.2.0 — 手杀（移动版）统一暗金木纹设计系统、4标签控制台与原版贴图MVP结算（Shadow DOM 隔离） */
 
 :host {
 	all: initial;
@@ -409,26 +409,27 @@
 	padding: 16px;
 }
 
-.shousha-mvp-card {
-	width: min(560px, 92%);
-	border-radius: 14px;
-	background-size: cover;
-	background-position: center;
-	background-color: rgba(26, 16, 12, 0.96);
-	border: 1.5px solid rgba(240, 198, 110, 0.82);
-	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 232, 173, 0.3);
-	padding: 16px 20px 16px;
+.shousha-mvp-dialog {
+	width: min(820px, 95%);
+	max-height: 90%;
+	overflow-y: auto;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	background-color: rgba(24, 15, 10, 0.96);
+	border-radius: 12px;
+	padding: 12px 22px 16px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 10px;
-	animation: shousha-mvp-in 0.26s ease-out;
+	box-shadow: 0 20px 54px rgba(0, 0, 0, 0.85);
+	animation: shousha-mvp-in 0.24s ease-out;
 }
 
 @keyframes shousha-mvp-in {
 	from {
 		opacity: 0;
-		transform: translateY(-14px) scale(0.96);
+		transform: translateY(-12px) scale(0.96);
 	}
 	to {
 		opacity: 1;
@@ -436,78 +437,200 @@
 	}
 }
 
+.shousha-mvp-title-bar {
+	width: 100%;
+	height: 62px;
+	background-size: contain;
+	background-position: center;
+	background-repeat: no-repeat;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
 .shousha-mvp-title-img {
-	height: 52px;
+	height: 54px;
 	object-fit: contain;
 	pointer-events: none;
 }
 
-.shousha-mvp-stage {
+.shousha-mvp-body {
 	width: 100%;
-	display: flex;
+	display: grid;
+	grid-template-columns: 158px 186px 1fr;
+	gap: 14px;
 	align-items: center;
-	justify-content: center;
-	gap: 16px;
-	padding: 8px 10px;
-	border-radius: 10px;
-	background: rgba(14, 9, 6, 0.62);
-	border: 1px solid rgba(226, 184, 96, 0.3);
 }
 
-.shousha-mvp-portrait-box {
-	flex: 0 0 132px;
-	height: 176px;
-	border-radius: 9px;
-	border: 1.5px solid rgba(240, 198, 110, 0.72);
-	background: radial-gradient(circle at 50% 40%, rgba(206, 152, 58, 0.28), rgba(16, 11, 8, 0.96) 75%);
-	overflow: hidden;
-	position: relative;
-}
-
-.shousha-mvp-portrait-box img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: center top;
-	display: block;
-}
-
-.shousha-mvp-info {
-	flex: 1 1 auto;
-	min-width: 0;
+.shousha-mvp-hongqi {
+	height: 248px;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	padding: 26px 18px 20px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 }
 
-.shousha-mvp-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	color: #ffe9b3;
-	font-size: 18px;
-	font-weight: 700;
-	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+.shousha-mvp-hq-title {
+	text-align: center;
+	font-size: 17px;
+	font-weight: 800;
+	color: #f6dc8d;
+	letter-spacing: 3px;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.88);
+	margin-bottom: 4px;
 }
 
-.shousha-mvp-badge {
+.shousha-mvp-hq-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 12.5px;
+	color: #dfd0be;
+}
+
+.shousha-mvp-hq-row strong {
+	color: #f3ce66;
+	font-weight: 700;
+}
+
+.shousha-mvp-center {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 5px;
+}
+
+.shousha-mvp-ribbon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
 	height: 26px;
+}
+
+.shousha-mvp-ribbon img {
+	height: 22px;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+.shousha-mvp-ribbon .shousha-mvp-ribbon-mid {
+	height: 26px;
+}
+
+.shousha-mvp-frame-wrap {
+	position: relative;
+	width: 132px;
+	height: 176px;
+	overflow: hidden;
+	border-radius: 6px;
+	background: #1a110b;
+}
+
+.shousha-mvp-portrait {
+	position: absolute;
+	inset: 4px;
+	width: calc(100% - 8px);
+	height: calc(100% - 8px);
+	object-fit: cover;
+	object-position: center top;
+	display: block;
+}
+
+.shousha-mvp-border {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: fill;
+	pointer-events: none;
+	z-index: 2;
+}
+
+.shousha-mvp-id {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 28px;
+	height: 28px;
+	object-fit: contain;
+	z-index: 3;
+	pointer-events: none;
+}
+
+.shousha-mvp-me-tag {
+	position: absolute;
+	top: 4px;
+	left: 4px;
+	height: 22px;
+	object-fit: contain;
+	z-index: 3;
+	pointer-events: none;
+}
+
+.shousha-mvp-stars {
+	display: flex;
+	gap: 2px;
+	align-items: center;
+}
+
+.shousha-mvp-stars img {
+	width: 16px;
+	height: 16px;
 	object-fit: contain;
 }
 
-.shousha-mvp-meta {
+.shousha-mvp-rank-row {
 	display: flex;
-	flex-wrap: wrap;
+	align-items: center;
 	gap: 6px;
+	color: #ffe8ad;
+	font-size: 15px;
+	font-weight: 800;
+	text-shadow: 0 2px 5px rgba(0, 0, 0, 0.9);
 }
 
-.shousha-mvp-tag {
-	padding: 2px 9px;
-	border-radius: 999px;
-	background: rgba(255, 214, 130, 0.12);
-	border: 1px solid rgba(226, 184, 96, 0.4);
-	color: #f3dfb0;
+.shousha-mvp-rank-row img {
+	height: 22px;
+	object-fit: contain;
+}
+
+.shousha-mvp-board {
+	max-height: 248px;
+	overflow-y: auto;
+	border-radius: 8px;
+	background: rgba(14, 9, 6, 0.72);
+	border: 1px solid rgba(226, 184, 96, 0.34);
+	padding: 6px 8px;
+}
+
+.shousha-mvp-board table {
+	width: 100%;
+	border-collapse: collapse;
 	font-size: 12px;
+	color: #f3e4c3;
+}
+
+.shousha-mvp-board th {
+	padding: 4px 5px;
+	font-weight: 700;
+	color: #f5d37e;
+	border-bottom: 1px solid rgba(226, 184, 96, 0.32);
+	text-align: center;
+}
+
+.shousha-mvp-board td {
+	padding: 5px 5px;
+	text-align: center;
+	border-bottom: 1px solid rgba(226, 184, 96, 0.12);
+}
+
+.shousha-mvp-board tr.is-mvp td {
+	background: rgba(235, 182, 72, 0.18);
+	color: #fff0be;
+	font-weight: 700;
 }
 
 .shousha-mvp-actions {
