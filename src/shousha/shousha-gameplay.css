@@ -20,25 +20,102 @@
 	box-sizing: border-box !important;
 }
 
-/* ---- 2. 手牌悬停 / 选中 / 不可用状态增强（打牌与响应一眼分清） ---- */
+/* ---- 2. 手牌悬停 / 选中 / 拖拽 / 不可用状态增强（手杀丝滑反馈） ---- */
 #arena.decadeUI #handcards1 > .card {
-	transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease, box-shadow 0.14s ease !important;
+	transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), translate 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.14s ease, box-shadow 0.14s ease !important;
 	cursor: pointer;
+	will-change: transform, translate;
 }
 
-#arena.decadeUI #handcards1 > .card:not(.selected):hover {
-	filter: brightness(1.09) drop-shadow(0 6px 12px rgba(255, 210, 108, 0.45));
+#arena.decadeUI #handcards1 > .card.selectable:not(.selected):not(.shousha-dragging):not(.shousha-drag-play):hover {
+	translate: 0 -10px;
+	filter: brightness(1.1) drop-shadow(0 8px 14px rgba(255, 210, 108, 0.5));
+	z-index: 8;
+}
+
+#arena.decadeUI #handcards1 > .card.selectable:not(.selected):not(.shousha-dragging):not(.shousha-drag-play):active {
+	translate: 0 -4px;
+}
+
+#arena.decadeUI #handcards1 > .card:not(.selectable):not(.selected):not(.shousha-dragging):hover {
+	translate: 0 -4px;
 	z-index: 6;
 }
 
 #arena.decadeUI #handcards1 > .card.selected {
 	filter: brightness(1.12) drop-shadow(0 0 14px rgba(255, 204, 72, 0.85)) !important;
 	box-shadow: 0 0 0 2px #ffe49a, 0 10px 22px rgba(0, 0, 0, 0.55) !important;
-	z-index: 7;
+	z-index: 9;
 }
 
 #arena.decadeUI #handcards1 > .card.unselectable {
-	filter: brightness(0.72) saturate(0.8);
+	filter: brightness(0.74) saturate(0.82);
+}
+
+#arena.decadeUI #handcards1 > .card.shousha-dragging {
+	transition: none !important;
+	box-shadow: 0 12px 24px rgba(0, 0, 0, 0.58), 0 0 0 1.5px rgba(255, 222, 134, 0.8) !important;
+	filter: brightness(1.08) !important;
+}
+
+#arena.decadeUI #handcards1 > .card.shousha-drag-play {
+	transition: none !important;
+	box-shadow: 0 14px 28px rgba(0, 0, 0, 0.62), 0 0 0 2px rgba(255, 218, 118, 0.9) !important;
+	filter: brightness(1.12) !important;
+}
+
+#arena.decadeUI #handcards1 > .card.shousha-drag-play-ready {
+	box-shadow: 0 16px 32px rgba(0, 0, 0, 0.66), 0 0 0 2.5px #ffe594, 0 0 18px rgba(255, 198, 72, 0.85) !important;
+	filter: brightness(1.18) !important;
+}
+
+/* 上滑出牌松手提示胶囊 */
+#shousha-drag-play-hint {
+	position: absolute;
+	left: 50%;
+	bottom: 24%;
+	transform: translate(-50%, 6px) scale(0.95);
+	padding: 6px 16px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, rgba(44, 30, 18, 0.94), rgba(22, 15, 9, 0.96));
+	border: 1px solid rgba(232, 194, 112, 0.8);
+	color: #ffe7a8;
+	font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 1px;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
+	pointer-events: none;
+	opacity: 0;
+	z-index: 120;
+	transition: opacity 0.12s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#shousha-drag-play-hint.is-visible {
+	opacity: 1;
+	transform: translate(-50%, 0) scale(1);
+}
+
+#shousha-drag-play-hint.is-active {
+	border-color: #ffe490;
+	box-shadow: 0 0 16px rgba(255, 200, 76, 0.72), 0 6px 18px rgba(0, 0, 0, 0.62);
+	color: #fff2c6;
+}
+
+/* ---- 2.5 目标高亮与确认反馈（选目标一眼分清） ---- */
+#arena.decadeUI > .player.selectable:not(.selected) {
+	cursor: pointer;
+	transition: filter 0.14s ease, box-shadow 0.14s ease;
+	box-shadow: 0 0 0 2px rgba(255, 216, 118, 0.85), 0 0 12px rgba(255, 190, 72, 0.45);
+}
+
+#arena.decadeUI > .player.selectable:not(.selected):hover {
+	filter: brightness(1.08);
+	box-shadow: 0 0 0 2.5px #ffe599, 0 0 16px rgba(255, 202, 86, 0.72);
+}
+
+#arena.decadeUI > .player.selected {
+	box-shadow: 0 0 0 2.5px #ffe28a, 0 0 18px rgba(255, 116, 46, 0.85) !important;
 }
 
 /* ---- 3. 局内操作按钮悬停反馈（保留手杀原版贴图按钮，不给外层 .control 加底条） ---- */
@@ -60,18 +137,72 @@
 	filter: grayscale(0.5);
 }
 
-/* ---- 4. 右下技能按钮区紧凑不挤叠（150% 缩放） ---- */
-#arena.decadeUI .skill-control > div > .trigger,
-#arena.decadeUI .skill-control > div > .enable {
-	margin: 2px 3px;
-	transition: transform 0.12s ease, filter 0.12s ease;
-	cursor: pointer;
+/* ---- 4. 技能按钮区手感增强（按压回弹 + 激活金光 + Q/W/E/R 键帽） ---- */
+#arena.decadeUI .skill-control > .enable > *,
+#arena.decadeUI .skill-controlzuoshou > .enable > *,
+#arena.decadeUI .skill-control > .trigger > *,
+#arena.decadeUI .skill-controlzuoshou > .trigger > * {
+	transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.12s ease, opacity 0.12s ease;
 }
 
-#arena.decadeUI .skill-control > div > .trigger:hover,
-#arena.decadeUI .skill-control > div > .enable:hover {
-	filter: brightness(1.16);
-	transform: translateY(-1px);
+#arena.decadeUI .skill-control > .enable > *.usable,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.usable {
+	cursor: pointer;
+	filter: drop-shadow(0 2px 6px rgba(255, 204, 86, 0.45));
+}
+
+#arena.decadeUI .skill-control > .enable > *.usable:hover,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.usable:hover,
+#arena.decadeUI .skill-control > .enable > *.select:hover,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.select:hover {
+	filter: brightness(1.18) drop-shadow(0 4px 10px rgba(255, 218, 108, 0.78));
+	transform: translateY(-2px) scale(1.05);
+}
+
+#arena.decadeUI .skill-control > .enable > *.usable:active,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.usable:active,
+#arena.decadeUI .skill-control > .enable > *.select:active,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.select:active {
+	transform: translateY(1px) scale(0.94);
+	filter: brightness(0.96);
+}
+
+#arena.decadeUI .skill-control > .enable > *.select,
+#arena.decadeUI .skill-controlzuoshou > .enable > *.select {
+	cursor: pointer;
+	filter: brightness(1.22) drop-shadow(0 0 11px rgba(255, 214, 92, 0.95));
+	transform: scale(1.06);
+}
+
+#arena.decadeUI .skill-control > .enable > *:not(.usable):not(.select),
+#arena.decadeUI .skill-controlzuoshou > .enable > *:not(.usable):not(.select) {
+	cursor: default;
+	opacity: 0.78;
+}
+
+#arena.decadeUI .skill-control > .enable > * > .shousha-skill-key,
+#arena.decadeUI .skill-controlzuoshou > .enable > * > .shousha-skill-key {
+	position: absolute;
+	left: -4px;
+	top: -4px;
+	min-width: 14px;
+	height: 14px;
+	padding: 0 3px;
+	border-radius: 3px;
+	background: linear-gradient(180deg, #3a2717, #1c130c);
+	border: 1px solid rgba(232, 194, 112, 0.85);
+	color: #ffe8ad;
+	-webkit-text-fill-color: #ffe8ad;
+	-webkit-text-stroke: 0;
+	font-family: "Microsoft YaHei", sans-serif;
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 12px;
+	text-align: center;
+	text-shadow: none;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+	pointer-events: none;
+	z-index: 8;
 }
 
 /* ---- 5. 提示条与确认弹窗清晰描边（去掉宽黑条避免压手牌与装备栏顶部边框） ---- */
@@ -136,9 +267,11 @@ body.shousha-compact-topbar #system {
 /* ---- 9. 极速省电模式：关闭重型滤镜、脉冲动画与多余过渡 ---- */
 body.shousha-low-perf #arena.decadeUI #handcards1 > .card {
 	transition: transform 0.06s linear !important;
+	will-change: auto;
 }
 
-body.shousha-low-perf #arena.decadeUI #handcards1 > .card:not(.selected):hover {
+body.shousha-low-perf #arena.decadeUI #handcards1 > .card.selectable:not(.selected):not(.shousha-dragging):not(.shousha-drag-play):hover {
+	translate: 0 -6px;
 	filter: none !important;
 	box-shadow: 0 0 0 1.5px rgba(255, 214, 112, 0.85) !important;
 }
@@ -148,10 +281,36 @@ body.shousha-low-perf #arena.decadeUI #handcards1 > .card.selected {
 	box-shadow: 0 0 0 2px #ffe49a !important;
 }
 
-body.shousha-low-perf #arena.decadeUI .skill-control > div > .trigger,
-body.shousha-low-perf #arena.decadeUI .skill-control > div > .enable,
+body.shousha-low-perf #arena.decadeUI > .player.selectable:not(.selected) {
+	box-shadow: 0 0 0 2px rgba(255, 216, 118, 0.85) !important;
+	transition: none !important;
+}
+
+body.shousha-low-perf #arena.decadeUI > .player.selectable:not(.selected):hover {
+	filter: none !important;
+}
+
+body.shousha-low-perf #arena.decadeUI > .player.selected {
+	box-shadow: 0 0 0 2.5px #ff9d4a !important;
+}
+
+body.shousha-low-perf #arena.decadeUI .skill-control > .enable > *,
+body.shousha-low-perf #arena.decadeUI .skill-controlzuoshou > .enable > *,
+body.shousha-low-perf #arena.decadeUI .skill-control > .trigger > *,
+body.shousha-low-perf #arena.decadeUI .skill-controlzuoshou > .trigger > *,
 body.shousha-low-perf #arena.decadeUI:not(.choose-character) > #dui-controls > .control > div {
 	transition: none !important;
+	filter: none !important;
+}
+
+body.shousha-low-perf #arena.decadeUI .skill-control > .enable > * > .shousha-skill-key,
+body.shousha-low-perf #arena.decadeUI .skill-controlzuoshou > .enable > * > .shousha-skill-key {
+	display: none !important;
+}
+
+body.shousha-low-perf #shousha-drag-play-hint {
+	transition: none !important;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
 }
 
 body.shousha-low-perf *::before,

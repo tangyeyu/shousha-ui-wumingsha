@@ -61,9 +61,9 @@ export const PROGRESS_BAR = {
  */
 export const LAYOUT = {
 	/** 卡牌选中偏移量（桌面端） */
-	CARD_SELECT_OFFSET_DESKTOP: 12,
+	CARD_SELECT_OFFSET_DESKTOP: 20,
 	/** 卡牌选中偏移量（移动端） */
-	CARD_SELECT_OFFSET_MOBILE: 10,
+	CARD_SELECT_OFFSET_MOBILE: 16,
 	/** 显示卡牌面板偏移 */
 	SHOW_CARDS_OFFSET: 10,
 	/** 显示卡牌面板顶部位置 */

@@ -1,6 +1,7 @@
 // shoushaControls.js — 手杀端游级键鼠操作体验模块
 // 快捷键：
 //   1-9         快速选中/取消第 1-9 张手牌
+//   Q/W/E/R     快捷发动/切换第 1-4 个可用主动技能
 //   Space/Enter 触发当前「确定/确认」；出牌阶段无选中时 Space 触发「结束出牌/取消」
 //   Esc         优先关闭总控面板；否则一键清空已选牌/目标/技能或点「取消」
 //   右键        在牌桌/手牌区流畅取消选中（不突然暂停整局）
@@ -8,6 +9,9 @@
 //   Alt+C       打开/关闭手杀记牌器
 //   Alt+H       一键返回手杀主大厅
 import { lib, game, ui, _status } from 'noname';
+import { findConfirmButton } from './shoushaHandFeel.js';
+
+const SKILL_KEY_INDEX = { q: 0, w: 1, e: 2, r: 3 };
 
 function isTypingTarget(el) {
 	if (!el) return false;
@@ -39,17 +43,14 @@ function findEnabledControl(matcher) {
 	return buttons.find(btn => matcher((btn.textContent || '').trim())) || null;
 }
 
-function clickConfirmOrEnd(isSpace) {
-	const confirmWrap = ui?.confirm;
-	if (confirmWrap && confirmWrap.firstChild && !confirmWrap.firstChild.classList?.contains('disabled')) {
-		const txt = (confirmWrap.firstChild.textContent || '').trim();
-		if (/确定|确认|ok|发动|使用/i.test(txt) || confirmWrap.firstChild.link === 'ok') {
-			confirmWrap.firstChild.click();
-			return true;
-		}
-	}
+function getVisibleEnableSkillButtons() {
+	const wrap = document.querySelector('#arena .skill-control > .enable, #arena .skill-controlzuoshou > .enable');
+	if (!wrap) return [];
+	return [...wrap.children].filter(el => el.dataset?.id && el.style.display !== 'none');
+}
 
-	const okBtn = findEnabledControl(t => /^(确定|确认|发动|使用)$/.test(t));
+function clickConfirmOrEnd(isSpace) {
+	const okBtn = findConfirmButton();
 	if (okBtn) {
 		okBtn.click();
 		return true;
@@ -70,17 +71,29 @@ function clickConfirmOrEnd(isSpace) {
 
 function cancelSelectionOrClickCancel() {
 	const sel = ui?.selected;
+	const activeSkill = _status.event?.skill;
 	const hasSelection =
 		Boolean(sel?.cards?.length) ||
 		Boolean(sel?.targets?.length) ||
 		Boolean(sel?.buttons?.length) ||
-		Boolean(_status.event?.skill);
+		Boolean(activeSkill);
 
 	if (hasSelection) {
 		const cancelBtn = findEnabledControl(t => /^(取消|重选|撤销)$/.test(t));
 		if (cancelBtn) {
 			cancelBtn.click();
 			return true;
+		}
+		if (activeSkill && !sel?.cards?.length && !sel?.targets?.length) {
+			const activeSkillBtn = getVisibleEnableSkillButtons().find(btn => btn.classList.contains('select'));
+			if (activeSkillBtn) {
+				activeSkillBtn.click();
+				return true;
+			}
+			if (typeof ui.click?.cancel === 'function') {
+				ui.click.cancel();
+				return true;
+			}
 		}
 		try {
 			if (typeof game.uncheck === 'function') {
@@ -164,6 +177,20 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 				card.click();
 			}
 			return;
+		}
+
+		// Q/W/E/R：快捷切换第 1-4 个可用主动技能
+		if (!ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+			const keyLower = (ev.key || '').toLowerCase();
+			if (Object.prototype.hasOwnProperty.call(SKILL_KEY_INDEX, keyLower)) {
+				const skillBtns = getVisibleEnableSkillButtons();
+				const btn = skillBtns[SKILL_KEY_INDEX[keyLower]];
+				if (btn && (btn.classList.contains('usable') || btn.classList.contains('select'))) {
+					ev.preventDefault();
+					btn.click();
+					return;
+				}
+			}
 		}
 
 		// Space / Enter：确定 / 出牌阶段结束出牌

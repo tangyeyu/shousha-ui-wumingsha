@@ -8,6 +8,8 @@ import { getAvailableSkills, isGSkillCacheSame, shouldSkipEquipSkill } from "./g
 import { skillButtonTooltip } from "../../../src/ui/skillButtonTooltip.js";
 
 const ASSETS_PATH = "extension/手杀原版UI/ui/assets/skill/shousha";
+const SKILL_HOTKEYS = ["Q", "W", "E", "R"];
+const imageExistsCache = new Map();
 
 /**
  * 创建手杀风格技能插件
@@ -233,7 +235,11 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 					ui.create.div(".skillitem-child", node, skillName);
 
 					node.addEventListener(lib.config.touchscreen ? "touchend" : "click", () => {
-						if (lib.config["extension_手杀原版UI_bettersound"]) {
+						skillButtonTooltip.hide();
+						if (
+							(node.classList.contains("usable") || node.classList.contains("select")) &&
+							lib.config["extension_手杀原版UI_bettersound"] !== false
+						) {
 							game.playAudio("..", "extension", "手杀原版UI", "audio/SkillBtn");
 						}
 					});
@@ -427,7 +433,11 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 						node.dataset.id = item.id;
 
 						node.addEventListener("click", () => {
-							if (lib.config["extension_手杀原版UI_bettersound"]) {
+							skillButtonTooltip.hide();
+							if (
+								(node.classList.contains("usable") || node.classList.contains("select")) &&
+								lib.config["extension_手杀原版UI_bettersound"] !== false
+							) {
 								game.playAudio("..", "extension", "手杀原版UI", "audio/SkillBtn");
 							}
 						});
@@ -464,13 +474,29 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 				const skills = getAvailableSkills(ui);
 				if (ui.gskills?.skills) skills.addArray(ui.gskills.skills);
 
-				Array.from(this.node.enable.childNodes).forEach(item => {
+				const showKeys = lib.config?.["extension_手杀原版UI_keyboardControls"] !== false;
+				Array.from(this.node.enable.childNodes).forEach((item, idx) => {
 					const skillId = item.dataset.id;
 					let isUsable = skills.includes(skillId);
 					if (isUsable && game.me && !lib.skill[skillId]?.enable && get.is.locked(skillId, game.me)) isUsable = false;
+					const isSelected = _status.event.skill === skillId;
 
 					item.classList.toggle("usable", isUsable);
-					item.classList.toggle("select", _status.event.skill === skillId);
+					item.classList.toggle("select", isSelected);
+
+					const keyLabel = showKeys && idx < SKILL_HOTKEYS.length ? SKILL_HOTKEYS[idx] : "";
+					let keyEl = item.querySelector(".shousha-skill-key");
+					if (keyLabel && (isUsable || isSelected)) {
+						if (!keyEl) {
+							keyEl = document.createElement("span");
+							keyEl.className = "shousha-skill-key";
+							item.appendChild(keyEl);
+						}
+						if (keyEl.textContent !== keyLabel) keyEl.textContent = keyLabel;
+						keyEl.style.display = "";
+					} else if (keyEl) {
+						keyEl.style.display = "none";
+					}
 				});
 
 				const count = this.node.enable.childNodes.length;
@@ -519,10 +545,13 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 		 * @returns {boolean} 图片是否存在
 		 */
 		checkImageExists(url) {
+			if (imageExistsCache.has(url)) return imageExistsCache.get(url);
 			const xhr = new XMLHttpRequest();
 			xhr.open("Get", url, false);
 			xhr.send();
-			return xhr.status !== 404;
+			const exists = xhr.status !== 404;
+			imageExistsCache.set(url, exists);
+			return exists;
 		},
 
 		/**
@@ -597,10 +626,20 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 		initTimer() {
 			if (plugin.refreshTimer) clearInterval(plugin.refreshTimer);
 			plugin.refreshTimer = setInterval(() => {
+				if (document.hidden) return;
 				if (game.me) {
 					ui.skillControl?.update();
 				}
 			}, 1000);
+			if (!plugin._onoverBound && Array.isArray(lib.onover)) {
+				plugin._onoverBound = true;
+				lib.onover.push(() => {
+					if (plugin.refreshTimer) {
+						clearInterval(plugin.refreshTimer);
+						plugin.refreshTimer = null;
+					}
+				});
+			}
 		},
 	};
 

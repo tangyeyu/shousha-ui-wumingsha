@@ -20,8 +20,18 @@ export function createBaseSkillPlugin(lib, game, ui, get, ai, _status, app) {
 		initTimer() {
 			if (this.refreshTimer) clearInterval(this.refreshTimer);
 			this.refreshTimer = setInterval(() => {
+				if (document.hidden) return;
 				if (game.me) ui.updateSkillControl?.(game.me, true);
 			}, 1000);
+			if (!this._onoverBound && Array.isArray(lib.onover)) {
+				this._onoverBound = true;
+				lib.onover.push(() => {
+					if (this.refreshTimer) {
+						clearInterval(this.refreshTimer);
+						this.refreshTimer = null;
+					}
+				});
+			}
 		},
 
 		// 检查技能类型
@@ -31,12 +41,17 @@ export function createBaseSkillPlugin(lib, game, ui, get, ai, _status, app) {
 			return info.enable ? 1 : 0;
 		},
 
-		// 点击技能
+		// 点击技能（支持已选中转化技再次点击取消）
 		clickSkill() {
-			if (this.classList.contains("usable")) {
-				const skill = this.dataset.id;
-				const item = ui.skillControlArea.querySelector(`[data-id="${skill}"]`);
-				if (item) app.mockTouch(item);
+			const isUsable = this.classList.contains("usable");
+			const isSelected = this.classList.contains("select");
+			if (!isUsable && !isSelected) return;
+			const skill = this.dataset.id;
+			const item = ui.skillControlArea?.querySelector(`[data-id="${skill}"]`);
+			if (item) {
+				app.mockTouch(item);
+			} else if (isSelected && _status.event?.skill === skill) {
+				ui.click?.cancel?.();
 			}
 		},
 

@@ -19,7 +19,7 @@ export class SkillButtonTooltip {
 		/** @type {number|null} */
 		this.showTimeout = null;
 		/** @type {number} */
-		this.showDelay = 500;
+		this.showDelay = 220;
 	}
 
 	/**
@@ -34,12 +34,12 @@ export class SkillButtonTooltip {
 		this.tooltip.className = "skill-button-tooltip";
 		this.tooltip.style.cssText = `
 			position: absolute;
-			background: rgba(0, 0, 0, 0.9);
-			color: white;
-			padding: 10px 15px;
-			border-radius: 4px;
-			border: 1px solid white;
-			font-family: yuanli, sans-serif;
+			background: linear-gradient(180deg, rgba(32, 23, 15, 0.96), rgba(18, 13, 9, 0.97));
+			color: #f6ead2;
+			padding: 10px 14px;
+			border-radius: 8px;
+			border: 1px solid rgba(212, 174, 102, 0.72);
+			font-family: yuanli, "Microsoft YaHei", sans-serif;
 			font-size: 14px;
 			line-height: 1.6;
 			max-width: 300px;
@@ -47,8 +47,8 @@ export class SkillButtonTooltip {
 			z-index: 99999;
 			pointer-events: none;
 			opacity: 0;
-			transition: opacity 0.2s ease;
-			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+			transition: opacity 0.14s ease;
+			box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
 		`;
 		ui.arena.appendChild(this.tooltip);
 		return this.tooltip;
@@ -332,7 +332,7 @@ export class SkillButtonTooltip {
 			const formattedInfo = this.formatSkillDescription(skillInfo);
 			const skillTranslation = lib.translate[skillName] || get.translation(skillName) || skillName;
 
-			tooltip.innerHTML = `<strong style="font-size: 20px;">${skillTranslation}</strong><br>${formattedInfo}`;
+			tooltip.innerHTML = `<strong style="font-size: 18px; color: #ffe198;">${skillTranslation}</strong><br>${formattedInfo}`;
 
 			tooltip.style.opacity = "0";
 			tooltip.style.display = "block";
@@ -366,7 +366,7 @@ export class SkillButtonTooltip {
 			left = arenaWidth - tooltipWidth - padding;
 		}
 
-		const top = buttonPos.top - tooltipHeight - 10;
+		const top = Math.max(padding, buttonPos.top - tooltipHeight - 10);
 
 		tooltip.style.left = `${left}px`;
 		tooltip.style.top = `${top}px`;
@@ -415,6 +415,10 @@ export class SkillButtonTooltip {
 		});
 
 		button.addEventListener("mouseleave", function () {
+			self.hide();
+		});
+
+		button.addEventListener("pointerdown", function () {
 			self.hide();
 		});
 

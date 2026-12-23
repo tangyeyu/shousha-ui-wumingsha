@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.0.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.1.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -9,6 +9,7 @@ import { lib, game, ui, get, _status } from 'noname';
 import { LOBBY_THEMES, LOBBY_SPLASH_ID, returnToShoushaLobby } from './shoushaLobby.js';
 import { initShoushaChooseChar } from './shoushaChooseChar.js';
 import { initShoushaControls } from './shoushaControls.js';
+import { initShoushaHandFeel } from './shoushaHandFeel.js';
 import { openShoushaGallery } from './shoushaGallery.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
 import { initShoushaSocial, openSocialPanel } from './shoushaSocial.js';
@@ -22,7 +23,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.0.0';
+const EXT_VERSION = '2.1.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -172,6 +173,9 @@ const SHOUSHA_STYLE_PRESET = {
   [`extension_${EXT_NAME}_showQuickFab`]: false,
   [`extension_${EXT_NAME}_chooseCharEnhance`]: true,
   [`extension_${EXT_NAME}_keyboardControls`]: true,
+  [`extension_${EXT_NAME}_doubleClickPlay`]: true,
+  [`extension_${EXT_NAME}_dragUpPlay`]: true,
+  [`extension_${EXT_NAME}_slideMultiSelect`]: true,
   [`extension_${EXT_NAME}_versusFreeChooseFix`]: true,
   [`extension_${EXT_NAME}_lowPerfMode`]: false,
   [`extension_${EXT_NAME}_jindutiaoYangshi`]: '1',
@@ -802,6 +806,16 @@ function openPanel() {
     }).row,
     createSwitchRow('端游键鼠快捷键（即时生效）', lib.config?.[`extension_${EXT_NAME}_keyboardControls`] !== false, (v) => {
       saveCfg(`extension_${EXT_NAME}_keyboardControls`, v);
+      ui?.skillControl?.update?.();
+    }).row,
+    createSwitchRow('双击手牌快捷出牌（即时生效）', lib.config?.[`extension_${EXT_NAME}_doubleClickPlay`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_doubleClickPlay`, v);
+    }).row,
+    createSwitchRow('上滑手牌快速出牌（即时生效）', lib.config?.[`extension_${EXT_NAME}_dragUpPlay`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_dragUpPlay`, v);
+    }).row,
+    createSwitchRow('弃牌/多选横划批量选牌（即时生效）', lib.config?.[`extension_${EXT_NAME}_slideMultiSelect`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_slideMultiSelect`, v);
     }).row,
     createSwitchRow('独立装备栏', lib.config?.[`extension_${EXT_NAME}_aloneEquip`] !== false, (v) => {
       saveCfg(`extension_${EXT_NAME}_aloneEquip`, v);
@@ -835,7 +849,7 @@ function openPanel() {
   );
   const keyHint = document.createElement('div');
   keyHint.className = 'shousha-hint';
-  keyHint.textContent = '常驻快捷键：Alt+S 控制台 · Alt+C 记牌器 · Alt+H 回大厅 · 右键角色头像 鲜花/鸡蛋互动 · 1-9 选牌 · Space 确定/结束';
+  keyHint.textContent = '常驻快捷键：Alt+S 控制台 · Alt+C 记牌器 · Alt+H 回大厅 · Q/W/E/R 技能 · 双击/上滑出牌 · 弃牌横划多选 · 1-9 选牌 · Space 确定/结束';
   tipSec.appendChild(keyHint);
   panes.control.appendChild(tipSec);
 
@@ -1402,6 +1416,7 @@ export function initShoushaContent() {
     openSocial: openSocialPanel,
   };
   initShoushaChooseChar();
+  initShoushaHandFeel();
   initShoushaSocial();
   installVersusFreeChoosePatch();
   syncQuickFabVisibility();

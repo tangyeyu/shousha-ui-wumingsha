@@ -1,12 +1,18 @@
 /**
- * 手牌拖拽排序模块 - 水平拖动排序手牌，垂直拖出则放行给本体处理
+ * 手牌手势交互模块：
+ *   - 水平拖动理牌（出牌/单选阶段）
+ *   - 上滑快捷出牌（松手自动出牌或选目标）
+ *   - 横划批量选牌（弃牌/多选阶段）
  */
 
 import { lib, game, ui, _status } from "noname";
+import { isMultiCardSelectEvent, isConfirmReady, triggerConfirmPlay } from "../shousha/shoushaHandFeel.js";
 
+const EXT_NAME = "手杀原版UI";
 const DRAG_THRESHOLD = 5;
-const ESCAPE_THRESHOLD = 50;
-const DRAG_MODE = { NONE: null, SORT: "sort", ESCAPED: "escaped" };
+const PLAY_TRIGGER_DY = 48;
+const SORT_TO_PLAY_DY = 56;
+const DRAG_MODE = { NONE: null, SORT: "sort", PLAY: "play", SWEEP: "sweep" };
 
 const isMobile = /(iPhone|iPod|Android|ios|iPad|Mobile)/i.test(navigator.userAgent);
 const hasPointer = "PointerEvent" in window;
@@ -23,30 +29,88 @@ const state = {
 	movedNode: null,
 	startX: 0,
 	startY: 0,
+	lastClientX: 0,
+	lastClientY: 0,
 	initialTransform: { x: 0, y: 0, scale: 1 },
 	originalPointerEvents: null,
 	savedWaitingForDrag: null,
+	playReady: false,
+	sweepWantSelect: true,
+	sweptCards: null,
 };
+
+let playHintEl = null;
+let suppressNextClickUntil = 0;
+let suppressClickBound = false;
 
 const raf = fn => new Promise(r => requestAnimationFrame(() => r(fn())));
 const getPoint = e => (hasPointer ? e : (e.touches?.[0] ?? e.changedTouches?.[0] ?? e));
 const getCard = t => t?.closest?.(".card") ?? null;
-const isScrollable = () => ui?.handcards1Container?.classList.contains("scrollh") || getComputedStyle(ui?.handcards1Container).overflowX === "scroll";
+const getZoom = () => Number(window.game?.documentZoom) || 1;
+const isScrollable = () => {
+	const container = ui?.handcards1Container;
+	if (!container) return false;
+	return container.classList.contains("scrollh") || getComputedStyle(container).overflowX === "scroll";
+};
+
+const isDragUpPlayEnabled = () => lib.config?.[`extension_${EXT_NAME}_dragUpPlay`] !== false;
+const isSlideMultiSelectEnabled = () => lib.config?.[`extension_${EXT_NAME}_slideMultiSelect`] !== false;
+
+function ensureSuppressClickListener() {
+	if (suppressClickBound) return;
+	suppressClickBound = true;
+	document.addEventListener(
+		"click",
+		ev => {
+			if (performance.now() <= suppressNextClickUntil) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				suppressNextClickUntil = 0;
+			}
+		},
+		true
+	);
+}
+
+function showPlayHint(text, active) {
+	if (!ui?.arena) return;
+	if (!playHintEl) {
+		playHintEl = document.createElement("div");
+		playHintEl.id = "shousha-drag-play-hint";
+		ui.arena.appendChild(playHintEl);
+	}
+	playHintEl.textContent = text;
+	playHintEl.classList.toggle("is-active", Boolean(active));
+	playHintEl.classList.add("is-visible");
+}
+
+function hidePlayHint() {
+	if (playHintEl) {
+		playHintEl.classList.remove("is-visible", "is-active");
+	}
+}
 
 /**
- * 获取元素变换信息
+ * 同步读取元素变换信息（消除按下时的 1 帧 rAF 延迟）
  * @param {HTMLElement} el
- * @returns {Promise<{x: number, y: number, scale: number}>}
+ * @returns {{x: number, y: number, scale: number}}
  */
-const getTransform = el =>
-	raf(() => {
-		try {
-			const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-			return { x: m.m41, y: m.m42, scale: m.m11 };
-		} catch {
-			return { x: 0, y: 0, scale: 1 };
-		}
-	});
+const getTransformSync = el => {
+	if (Number.isFinite(el?.tx) && Number.isFinite(el?.ty)) {
+		const s = Number.isFinite(el?.scale) ? el.scale : window.decadeUI?.boundsCaches?.hand?.cardScale || 1;
+		return { x: el.tx, y: el.ty, scale: s };
+	}
+	try {
+		const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+		return {
+			x: Number.isFinite(m.m41) ? m.m41 : 0,
+			y: Number.isFinite(m.m42) ? m.m42 : 0,
+			scale: Number.isFinite(m.m11) && m.m11 > 0 ? m.m11 : 1,
+		};
+	} catch {
+		return { x: 0, y: 0, scale: 1 };
+	}
+};
 
 /**
  * 设置卡牌变换
@@ -68,15 +132,24 @@ const setTransform = async (card, tx, ty, scale = card?.scale ?? 1) => {
  * 清理拖拽状态
  * @param {boolean} skipLayout
  */
-const cleanup = async (skipLayout = false) => {
+const cleanup = (skipLayout = false) => {
+	hidePlayHint();
 	const card = state.sourceNode;
 	if (!card) return;
 
 	if (state.dragMode === DRAG_MODE.SORT && !state.movedNode) {
 		card.style.transform = `translate(${state.initialTransform.x}px, ${state.initialTransform.y}px) scale(${state.initialTransform.scale})`;
+	} else if (state.dragMode === DRAG_MODE.PLAY && !state.playReady) {
+		card.style.transform = card._transform || `translate(${state.initialTransform.x}px, ${state.initialTransform.y}px) scale(${state.initialTransform.scale})`;
 	}
 
-	Object.assign(card.style, { transition: "", pointerEvents: state.originalPointerEvents ?? "", opacity: "1", zIndex: "" });
+	card.classList.remove("shousha-dragging", "shousha-drag-play", "shousha-drag-play-ready");
+	Object.assign(card.style, {
+		transition: "",
+		pointerEvents: state.originalPointerEvents ?? "",
+		opacity: "",
+		zIndex: "",
+	});
 
 	document.removeEventListener(evts[1], onMove);
 	document.removeEventListener(evts[2], onEnd);
@@ -88,37 +161,83 @@ const cleanup = async (skipLayout = false) => {
 		movedNode: null,
 		dragMode: DRAG_MODE.NONE,
 		savedWaitingForDrag: null,
+		playReady: false,
+		sweptCards: null,
 	});
 
-	if (!skipLayout) raf(() => window.decadeUI?.layout?.updateHand?.());
+	if (!skipLayout) requestAnimationFrame(() => window.decadeUI?.layout?.updateHand?.());
 	_status.dragged = null;
 };
 
 /**
- * 拖拽开始处理
+ * 切换单个手牌到划选目标状态
+ * @param {HTMLElement} card
+ */
+function applySweepToCard(card) {
+	if (!card || card.parentNode !== ui.handcards1) return;
+	if (!state.sweptCards || state.sweptCards.has(card)) return;
+	state.sweptCards.add(card);
+
+	const isSelected = card.classList.contains("selected");
+	if (state.sweepWantSelect) {
+		if (!isSelected && card.classList.contains("selectable")) {
+			card.click();
+		}
+	} else if (isSelected) {
+		card.click();
+	}
+}
+
+/**
+ * 进入上滑出牌模式
+ * @param {HTMLElement} card
  * @param {Event} e
  */
-const onStart = async e => {
+function enterPlayMode(card, e) {
+	state.dragMode = DRAG_MODE.PLAY;
+	state.playReady = false;
+	e.preventDefault();
+	e.stopPropagation();
+	_status.mousedragging = _status.mousedragorigin = null;
+	delete card._waitingfordrag;
+	card.classList.remove("shousha-dragging");
+	card.classList.add("shousha-drag-play");
+	Object.assign(card.style, {
+		pointerEvents: "none",
+		transition: "none",
+		opacity: "0.96",
+		zIndex: "110",
+	});
+}
+
+/**
+ * 拖拽开始处理（同步读取transform，零启动延迟）
+ * @param {Event} e
+ */
+const onStart = e => {
 	if (!lib.config.enable_drag) return;
-	if (game.me?.hasSkillTag("noSortCard")) return;
-	if (!hasPointer && e.button === 2) return;
+	if (e.button === 2) return;
 	if (isScrollable()) return;
-	if (state.sourceNode) await cleanup(true);
+	if (state.sourceNode) cleanup(true);
 
 	const card = getCard(e.target);
 	if (!card || card.parentNode !== ui.handcards1) return;
 
 	const { clientX, clientY } = getPoint(e);
-	const t = await getTransform(card);
+	const t = getTransformSync(card);
 
 	Object.assign(state, {
 		sourceNode: card,
 		startX: clientX,
 		startY: clientY,
+		lastClientX: clientX,
+		lastClientY: clientY,
 		initialTransform: { x: t.x, y: t.y, scale: t.scale },
 		dragMode: DRAG_MODE.NONE,
 		originalPointerEvents: getComputedStyle(card).pointerEvents,
 		savedWaitingForDrag: card._waitingfordrag || { clientX, clientY },
+		playReady: false,
+		sweptCards: null,
 	});
 
 	card.scale = t.scale;
@@ -139,46 +258,114 @@ const onMove = async e => {
 	if (!card) return;
 	if (isScrollable()) return cleanup();
 
-	_status.dragged = true;
-
-	const { clientX, clientY, pageX, pageY } = getPoint(e);
+	const { clientX, clientY } = getPoint(e);
+	state.lastClientX = clientX;
+	state.lastClientY = clientY;
 	const dx = clientX - state.startX;
 	const dy = clientY - state.startY;
 	const absDx = Math.abs(dx);
 	const absDy = Math.abs(dy);
+	const zoom = getZoom();
+	const upDist = -dy / zoom;
 
 	if (!state.dragMode) {
-		if (Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD) return;
+		if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
 
-		if (absDy > absDx || dy < -ESCAPE_THRESHOLD) {
-			state.dragMode = DRAG_MODE.ESCAPED;
+		const isSelectableOrSelected = card.classList.contains("selectable") || card.classList.contains("selected");
+
+		// 1. 上滑出牌（优先级最高，手感对标手杀）
+		if (isDragUpPlayEnabled() && isSelectableOrSelected && dy < -8 && absDy > absDx * 1.15) {
+			_status.dragged = true;
+			enterPlayMode(card, e);
+		}
+		// 2. 弃牌/多选横划批量选牌
+		else if (isSlideMultiSelectEnabled() && isSelectableOrSelected && isMultiCardSelectEvent() && absDx >= absDy) {
+			_status.dragged = true;
+			state.dragMode = DRAG_MODE.SWEEP;
+			state.sweepWantSelect = !card.classList.contains("selected");
+			state.sweptCards = new Set();
+			e.preventDefault();
+			e.stopPropagation();
+			_status.mousedragging = _status.mousedragorigin = null;
+			delete card._waitingfordrag;
+			applySweepToCard(card);
+		}
+		// 3. 纵向向下或其他方向：放行给本体
+		else if (absDy > absDx) {
 			if (state.savedWaitingForDrag) card._waitingfordrag = state.savedWaitingForDrag;
 			return cleanup(true);
 		}
+		// 4. 水平拖拽理牌
+		else {
+			if (game.me?.hasSkillTag("noSortCard")) {
+				if (state.savedWaitingForDrag) card._waitingfordrag = state.savedWaitingForDrag;
+				return cleanup(true);
+			}
+			_status.dragged = true;
+			state.dragMode = DRAG_MODE.SORT;
+			e.preventDefault();
+			e.stopPropagation();
+			_status.mousedragging = _status.mousedragorigin = null;
+			delete card._waitingfordrag;
+			card.classList.add("shousha-dragging");
+			Object.assign(card.style, {
+				pointerEvents: "none",
+				transition: "none",
+				opacity: "0.94",
+				zIndex: "99",
+			});
+		}
+	}
 
-		state.dragMode = DRAG_MODE.SORT;
+	if (state.dragMode === DRAG_MODE.PLAY) {
 		e.preventDefault();
 		e.stopPropagation();
-		_status.mousedragging = _status.mousedragorigin = null;
-		delete card._waitingfordrag;
-		Object.assign(card.style, { pointerEvents: "none", transition: "none", opacity: "0.5", zIndex: "99" });
+		const tx = state.initialTransform.x + (dx * 0.35) / zoom;
+		const ty = state.initialTransform.y + Math.min(8, dy / zoom);
+		card.style.transform = `translate(${tx}px, ${ty}px) scale(${card.scale * 1.04})`;
+
+		const ready = upDist >= PLAY_TRIGGER_DY;
+		state.playReady = ready;
+		card.classList.toggle("shousha-drag-play-ready", ready);
+		if (ready) {
+			const canDirect = card.classList.contains("selected") && isConfirmReady();
+			showPlayHint(canDirect ? "↑ 松手出牌" : "↑ 松手出牌 / 选目标", true);
+		} else {
+			hidePlayHint();
+		}
+		return;
+	}
+
+	if (state.dragMode === DRAG_MODE.SWEEP) {
+		e.preventDefault();
+		e.stopPropagation();
+		const hit = getCard(document.elementFromPoint(clientX, clientY));
+		if (hit && hit.parentNode === ui.handcards1) {
+			applySweepToCard(hit);
+		}
+		return;
 	}
 
 	if (state.dragMode === DRAG_MODE.SORT) {
-		if (dy < -ESCAPE_THRESHOLD) {
-			card.style.transform = `translate(${state.initialTransform.x}px, ${state.initialTransform.y}px) scale(${state.initialTransform.scale})`;
-			state.dragMode = DRAG_MODE.ESCAPED;
-			if (state.savedWaitingForDrag) card._waitingfordrag = state.savedWaitingForDrag;
-			return cleanup(true);
+		const isSelectableOrSelected = card.classList.contains("selectable") || card.classList.contains("selected");
+		// 理牌中途明显上滑时平滑转入上滑出牌
+		if (upDist > SORT_TO_PLAY_DY && isDragUpPlayEnabled() && isSelectableOrSelected) {
+			enterPlayMode(card, e);
+			const tx = state.initialTransform.x + (dx * 0.35) / zoom;
+			const ty = state.initialTransform.y + dy / zoom;
+			card.style.transform = `translate(${tx}px, ${ty}px) scale(${card.scale * 1.04})`;
+			state.playReady = true;
+			card.classList.add("shousha-drag-play-ready");
+			showPlayHint("↑ 松手出牌 / 选目标", true);
+			return;
 		}
 
 		e.preventDefault();
 		e.stopPropagation();
 
-		const zoom = window.game?.documentZoom ?? 1;
-		card.style.transform = `translate(${state.initialTransform.x + dx / zoom}px, ${state.initialTransform.y}px) scale(${card.scale})`;
+		card.style.transform = `translate(${state.initialTransform.x + dx / zoom}px, ${state.initialTransform.y - 8}px) scale(${card.scale * 1.03})`;
 
-		const target = getCard(document.elementFromPoint(pageX, pageY));
+		const target = getCard(document.elementFromPoint(clientX, clientY));
 		if (target && target !== card && target.parentNode === ui.handcards1 && state.movedNode !== target) {
 			state.movedNode = target;
 			await swapCards(card, target);
@@ -218,7 +405,7 @@ const swapCards = async (src, tgt) => {
 		})
 	);
 
-	raf(() => window.decadeUI?.layout?.updateHand?.());
+	requestAnimationFrame(() => window.decadeUI?.layout?.updateHand?.());
 };
 
 /**
@@ -226,38 +413,82 @@ const swapCards = async (src, tgt) => {
  * @param {Event} e
  */
 const onEnd = e => {
-	if (state.dragMode === DRAG_MODE.SORT) {
+	const mode = state.dragMode;
+	const card = state.sourceNode;
+
+	if (mode === DRAG_MODE.PLAY) {
+		e?.preventDefault?.();
+		e?.stopPropagation?.();
+		e?.stopImmediatePropagation?.();
+		const shouldPlay = state.playReady && card;
+		_status.mousedragging = _status.mousedragorigin = null;
+		_status.mouseleft = false;
+		_status.clicked = true;
+		suppressNextClickUntil = performance.now() + 180;
+		cleanup(false);
+
+		if (shouldPlay) {
+			if (!card.classList.contains("selected") && card.classList.contains("selectable")) {
+				// 临时放行程序化点击
+				suppressNextClickUntil = 0;
+				card.click();
+				suppressNextClickUntil = performance.now() + 120;
+			}
+			requestAnimationFrame(() => {
+				if (isConfirmReady()) {
+					triggerConfirmPlay(true);
+				}
+			});
+		}
+		return;
+	}
+
+	if (mode === DRAG_MODE.SWEEP) {
 		e?.preventDefault?.();
 		e?.stopPropagation?.();
 		e?.stopImmediatePropagation?.();
 		_status.mousedragging = _status.mousedragorigin = null;
 		_status.mouseleft = false;
 		_status.clicked = true;
-		if (state.sourceNode) {
-			delete state.sourceNode._waitingfordrag;
-			if (state.sourceNode.classList.contains("selected")) {
-				state.sourceNode.classList.remove("selected");
-				const idx = ui.selected.cards.indexOf(state.sourceNode);
+		suppressNextClickUntil = performance.now() + 180;
+		cleanup(false);
+		return;
+	}
+
+	if (mode === DRAG_MODE.SORT) {
+		e?.preventDefault?.();
+		e?.stopPropagation?.();
+		e?.stopImmediatePropagation?.();
+		_status.mousedragging = _status.mousedragorigin = null;
+		_status.mouseleft = false;
+		_status.clicked = true;
+		if (card) {
+			delete card._waitingfordrag;
+			if (card.classList.contains("selected")) {
+				card.classList.remove("selected");
+				const idx = ui.selected.cards.indexOf(card);
 				if (idx > -1) ui.selected.cards.splice(idx, 1);
 				game.uncheck();
 				game.check();
 			}
 		}
 	}
+
 	cleanup();
 };
 
 /**
- * 初始化拖拽排序
+ * 初始化拖拽与手势交互
  */
 const init = async () => {
 	if (!ui?.handcards1) return setTimeout(init, 1000);
+	ensureSuppressClickListener();
 	ui.handcards1.removeEventListener(evts[0], onStart);
 	ui.handcards1.addEventListener(evts[0], onStart, { passive: false });
 };
 
 /**
- * 销毁拖拽排序
+ * 销毁拖拽与手势交互
  */
 const destroy = () => {
 	cleanup(true);
@@ -265,7 +496,7 @@ const destroy = () => {
 };
 
 /**
- * 设置手牌拖拽排序功能
+ * 设置手牌拖拽排序与快捷手势功能
  */
 export function setupCardDragSort() {
 	const _decadeUI = window.decadeUI || {};
