@@ -137,9 +137,34 @@
 	filter: grayscale(0.5);
 }
 
-/* ---- 4. 技能按钮区手感增强（按压回弹 + 激活金光 + Q/W/E/R 键帽） ---- */
+/* ---- 4. 技能按钮区视觉清晰度与手感增强（修复渐变文字被 filter 吞色 + 边缘防裁切 + Q/W/E/R 键帽） ---- */
+#arena.decadeUI > .skill-control {
+	right: 168px !important;
+}
+
 #arena.decadeUI .skill-control > .enable > *,
-#arena.decadeUI .skill-controlzuoshou > .enable > *,
+#arena.decadeUI .skill-controlzuoshou > .enable > * {
+	background-image: none !important;
+	-webkit-background-clip: border-box !important;
+	color: #fff2c6 !important;
+	-webkit-text-fill-color: #fff2c6 !important;
+	-webkit-text-stroke: 0 !important;
+	font-weight: 700 !important;
+	letter-spacing: 1px;
+	text-shadow:
+		0 1px 0 #2c1a08,
+		0 -1px 0 #2c1a08,
+		1px 0 0 #2c1a08,
+		-1px 0 0 #2c1a08,
+		0 2px 4px rgba(0, 0, 0, 0.86) !important;
+	transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.12s ease, opacity 0.12s ease;
+}
+
+#arena.decadeUI .skill-control > .enable > * > .skillitem-child,
+#arena.decadeUI .skill-controlzuoshou > .enable > * > .skillitem-child {
+	display: none !important;
+}
+
 #arena.decadeUI .skill-control > .trigger > *,
 #arena.decadeUI .skill-controlzuoshou > .trigger > * {
 	transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.12s ease, opacity 0.12s ease;
@@ -148,59 +173,75 @@
 #arena.decadeUI .skill-control > .enable > *.usable,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.usable {
 	cursor: pointer;
-	filter: drop-shadow(0 2px 6px rgba(255, 204, 86, 0.45));
+	filter: drop-shadow(0 2px 5px rgba(255, 204, 86, 0.42));
 }
 
 #arena.decadeUI .skill-control > .enable > *.usable:hover,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.usable:hover,
 #arena.decadeUI .skill-control > .enable > *.select:hover,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.select:hover {
-	filter: brightness(1.18) drop-shadow(0 4px 10px rgba(255, 218, 108, 0.78));
-	transform: translateY(-2px) scale(1.05);
+	filter: brightness(1.16) drop-shadow(0 3px 9px rgba(255, 218, 108, 0.72));
+	transform: translateY(-2px) scale(1.04);
 }
 
 #arena.decadeUI .skill-control > .enable > *.usable:active,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.usable:active,
 #arena.decadeUI .skill-control > .enable > *.select:active,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.select:active {
-	transform: translateY(1px) scale(0.94);
+	transform: translateY(1px) scale(0.95);
 	filter: brightness(0.96);
 }
 
 #arena.decadeUI .skill-control > .enable > *.select,
 #arena.decadeUI .skill-controlzuoshou > .enable > *.select {
 	cursor: pointer;
-	filter: brightness(1.22) drop-shadow(0 0 11px rgba(255, 214, 92, 0.95));
-	transform: scale(1.06);
+	color: #fffbe6 !important;
+	-webkit-text-fill-color: #fffbe6 !important;
+	text-shadow:
+		0 1px 0 #4a2406,
+		0 -1px 0 #4a2406,
+		1px 0 0 #4a2406,
+		-1px 0 0 #4a2406,
+		0 0 8px rgba(255, 224, 118, 0.85) !important;
+	filter: brightness(1.18) drop-shadow(0 0 10px rgba(255, 214, 92, 0.9));
+	transform: scale(1.05);
 }
 
 #arena.decadeUI .skill-control > .enable > *:not(.usable):not(.select),
 #arena.decadeUI .skill-controlzuoshou > .enable > *:not(.usable):not(.select) {
 	cursor: default;
-	opacity: 0.78;
+	color: #d6d2c4 !important;
+	-webkit-text-fill-color: #d6d2c4 !important;
+	text-shadow:
+		0 1px 0 #26231d,
+		0 -1px 0 #26231d,
+		1px 0 0 #26231d,
+		-1px 0 0 #26231d !important;
+	opacity: 0.86;
 }
 
 #arena.decadeUI .skill-control > .enable > * > .shousha-skill-key,
 #arena.decadeUI .skill-controlzuoshou > .enable > * > .shousha-skill-key {
 	position: absolute;
-	left: -4px;
-	top: -4px;
-	min-width: 14px;
-	height: 14px;
+	left: -12px;
+	top: 50%;
+	transform: translateY(-50%);
+	min-width: 15px;
+	height: 15px;
 	padding: 0 3px;
-	border-radius: 3px;
-	background: linear-gradient(180deg, #3a2717, #1c130c);
-	border: 1px solid rgba(232, 194, 112, 0.85);
-	color: #ffe8ad;
-	-webkit-text-fill-color: #ffe8ad;
-	-webkit-text-stroke: 0;
+	border-radius: 4px;
+	background: linear-gradient(180deg, #3e2a18, #1c120a);
+	border: 1px solid rgba(235, 198, 116, 0.88);
+	color: #ffeab3 !important;
+	-webkit-text-fill-color: #ffeab3 !important;
+	-webkit-text-stroke: 0 !important;
 	font-family: "Microsoft YaHei", sans-serif;
-	font-size: 9px;
+	font-size: 9.5px;
 	font-weight: 700;
-	line-height: 12px;
+	line-height: 13px;
 	text-align: center;
-	text-shadow: none;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+	text-shadow: none !important;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.78);
 	pointer-events: none;
 	z-index: 8;
 }

@@ -50,7 +50,9 @@ function findEnabledControl(matcher) {
 function getVisibleEnableSkillButtons() {
 	const wrap = document.querySelector('#arena .skill-control > .enable, #arena .skill-controlzuoshou > .enable');
 	if (!wrap) return [];
-	return [...wrap.children].filter(el => el.dataset?.id && el.style.display !== 'none');
+	return [...wrap.children]
+		.filter(el => el.dataset?.id && el.style.display !== 'none')
+		.reverse();
 }
 
 function clickConfirmOrEnd(isSpace) {

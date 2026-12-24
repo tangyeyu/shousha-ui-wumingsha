@@ -475,7 +475,9 @@ export function createShoushaSkillPlugin(lib, game, ui, get, ai, _status, app) {
 				if (ui.gskills?.skills) skills.addArray(ui.gskills.skills);
 
 				const showKeys = lib.config?.["extension_手杀原版UI_keyboardControls"] !== false;
-				Array.from(this.node.enable.childNodes).forEach((item, idx) => {
+				// .enable 使用 flex-wrap: wrap-reverse + row-reverse，反序对应视觉上「从上到下、从左到右」
+				const visualItems = Array.from(this.node.enable.childNodes).reverse();
+				visualItems.forEach((item, idx) => {
 					const skillId = item.dataset.id;
 					let isUsable = skills.includes(skillId);
 					if (isUsable && game.me && !lib.skill[skillId]?.enable && get.is.locked(skillId, game.me)) isUsable = false;
