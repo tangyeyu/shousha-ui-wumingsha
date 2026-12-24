@@ -1,14 +1,193 @@
 // shoushaChooseChar.js — 手杀原版选将界面增强模块（纯装饰与技能速览，不覆写任何模式选将逻辑）
 import { lib, get, ui } from 'noname';
-import { getEffectiveVolume } from './shoushaAudio.js';
+import { getEffectiveVolume, onAudioChange } from './shoushaAudio.js';
 import { normalizeCharacterButton } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.6.0';
+const EXT_VERSION = '2.7.0';
 const CSS_ID = 'shousha-choose-style';
 
 let cachedHoverSfx = null;
 let cachedSwapSfx = null;
+let previewVoiceAudio = null;
+let lastVoiceAt = 0;
+let lastVoiceCharId = '';
+
+function stopChooseCharVoice() {
+	if (!previewVoiceAudio) return;
+	try {
+		previewVoiceAudio.pause();
+		previewVoiceAudio.src = '';
+	} catch {
+		// 忽略停止异常
+	}
+	previewVoiceAudio = null;
+}
+
+onAudioChange(() => {
+	if (!previewVoiceAudio) return;
+	const v = Math.max(0, Math.min(1, getEffectiveVolume('voice')));
+	previewVoiceAudio.volume = v;
+	previewVoiceAudio.muted = v <= 0.001;
+});
+
+function ensureAudioExt(pathStr, ext = 'mp3') {
+	if (/\.(mp3|ogg|wav|m4a)(\?|$)/i.test(pathStr)) return pathStr;
+	return `${pathStr}.${ext}`;
+}
+
+function toSkillAudioUrl(rawFile) {
+	if (!rawFile || typeof rawFile !== 'string') return '';
+	const s = rawFile.trim();
+	if (!s || s === 'false') return '';
+	if (/^(https?:|data:|blob:)/.test(s)) return s;
+	const base = lib.assetURL || '';
+	if (s.startsWith('ext:')) {
+		return `${base}extension/${ensureAudioExt(s.slice(4))}`;
+	}
+	if (s.startsWith('../')) {
+		return `${base}${ensureAudioExt(s.replace(/^(\.\.\/)+/, ''))}`;
+	}
+	if (s.startsWith('audio/')) {
+		return `${base}${ensureAudioExt(s)}`;
+	}
+	if (s.startsWith('skill/')) {
+		return `${base}audio/${ensureAudioExt(s)}`;
+	}
+	return `${base}audio/skill/${ensureAudioExt(s)}`;
+}
+
+function resolveFirstSkillVoiceUrl(charId) {
+	if (!charId || !lib.character?.[charId]) return null;
+	let info;
+	try {
+		info = get.character(charId);
+	} catch {
+		info = lib.character[charId];
+	}
+	const rawSkills = Array.isArray(info?.[3])
+		? info[3]
+		: (Array.isArray(info?.skills) ? info.skills : []);
+	const skills = rawSkills.filter(sid => typeof sid === 'string' && sid && !sid.startsWith('_'));
+	if (skills.length === 0) return null;
+
+	const toPair = url => {
+		if (!url) return null;
+		const fallbackOggUrl = /\.mp3(\?|$)/i.test(url) ? url.replace(/\.mp3(\?|$)/i, '.ogg$1') : '';
+		return { primaryUrl: url, fallbackOggUrl };
+	};
+
+	for (const sid of skills) {
+		if (lib.skill?.[sid] && get?.Audio?.skill) {
+			try {
+				const res = get.Audio.skill({ skill: sid, player: charId });
+				const list = Array.isArray(res?.audioList) ? res.audioList : [];
+				const first = list.find(item => item && typeof item.file === 'string' && item.file.trim());
+				if (first) {
+					const pair = toPair(toSkillAudioUrl(first.file));
+					if (pair) return pair;
+				}
+			} catch {
+				// 回退至静态 audio 字段解析
+			}
+		}
+
+		const skInfo = lib.skill?.[sid];
+		const spec = (skInfo?.audioname2 && skInfo.audioname2[charId] !== undefined)
+			? skInfo.audioname2[charId]
+			: skInfo?.audio;
+		if (spec === false) continue;
+
+		if (typeof spec === 'string' && spec.trim()) {
+			const str = spec.trim();
+			const colonMatch = str.match(/^(?:(.+):)?(true|\d+)(?::([a-z0-9]+))?$/i);
+			if (colonMatch) {
+				const [, pathPart, numPart, extPart] = colonMatch;
+				const ext = extPart || 'mp3';
+				const prefix = pathPart ? `${pathPart.replace(/\/$/, '')}/` : '';
+				const stem = numPart === 'true' ? sid : `${sid}1`;
+				return toPair(toSkillAudioUrl(`${prefix}${stem}.${ext}`));
+			}
+			if (!str.includes('/') && !str.includes(':') && !/\.(mp3|ogg|wav|m4a)$/i.test(str)) {
+				return toPair(toSkillAudioUrl(`${str}1.mp3`));
+			}
+			return toPair(toSkillAudioUrl(str));
+		}
+
+		if (typeof spec === 'number' && spec > 0) {
+			return toPair(toSkillAudioUrl(`${sid}1.mp3`));
+		}
+
+		if (spec === true) {
+			return toPair(toSkillAudioUrl(`${sid}.mp3`));
+		}
+
+		if (Array.isArray(spec) && spec.length > 0) {
+			const first = spec[0];
+			if (typeof first === 'string' && first.trim()) {
+				const ref = first.trim();
+				if (ref.includes('/') || ref.includes(':') || /\.(mp3|ogg|wav|m4a)$/i.test(ref)) {
+					return toPair(toSkillAudioUrl(ref));
+				}
+				return toPair(toSkillAudioUrl(`${ref}1.mp3`));
+			}
+		}
+
+		// 未显式声明 audio 字段时兜底尝试 skillId1.mp3
+		return toPair(toSkillAudioUrl(`${sid}1.mp3`));
+	}
+	return null;
+}
+
+function playChooseCharVoice(charId) {
+	if (lib.config?.[`extension_${EXT_NAME}_chooseCharVoice`] === false) return;
+	if (!charId) return;
+	const vol = Math.max(0, Math.min(1, getEffectiveVolume('voice')));
+	if (vol <= 0.001) return;
+
+	const now = performance.now();
+	if (now - lastVoiceAt < 420) return;
+	if (charId === lastVoiceCharId && now - lastVoiceAt < 2000) return;
+
+	const resolved = resolveFirstSkillVoiceUrl(charId);
+	if (!resolved || !resolved.primaryUrl) return;
+
+	lastVoiceAt = now;
+	lastVoiceCharId = charId;
+	stopChooseCharVoice();
+
+	const tryPlay = (url, allowFallback) => {
+		try {
+			const audio = new Audio(url);
+			audio.volume = vol;
+			previewVoiceAudio = audio;
+			const cleanup = () => {
+				if (previewVoiceAudio === audio) previewVoiceAudio = null;
+			};
+			audio.addEventListener('ended', cleanup, { once: true });
+			audio.addEventListener('error', () => {
+				if (previewVoiceAudio !== audio) return;
+				if (allowFallback && resolved.fallbackOggUrl) {
+					tryPlay(resolved.fallbackOggUrl, false);
+					return;
+				}
+				cleanup();
+			}, { once: true });
+			audio.play().catch(() => {
+				if (previewVoiceAudio !== audio) return;
+				if (allowFallback && resolved.fallbackOggUrl) {
+					tryPlay(resolved.fallbackOggUrl, false);
+					return;
+				}
+				cleanup();
+			});
+		} catch {
+			// 静默忽略预览异常
+		}
+	};
+
+	tryPlay(resolved.primaryUrl, true);
+}
 
 function getExtBase() {
 	return window.decadeUIPath || `${lib.assetURL}extension/${EXT_NAME}/`;
@@ -208,7 +387,10 @@ function enhanceDialog(dialogEl, arenaEl) {
 			setTimeout(() => {
 				const btn = target.closest?.('.button.character');
 				const cid = btn?.dataset?.charId || btn?.link || null;
-				if (cid) renderSkillBar(skillBar, cid);
+				if (cid) {
+					renderSkillBar(skillBar, cid);
+					playChooseCharVoice(cid);
+				}
 			}, 20);
 			return;
 		}
@@ -216,6 +398,7 @@ function enhanceDialog(dialogEl, arenaEl) {
 		if (cid) {
 			playHoverSfx();
 			renderSkillBar(skillBar, cid);
+			playChooseCharVoice(cid);
 		}
 	});
 }
@@ -226,6 +409,12 @@ function scanArena() {
 	const dialogs = arenaEl.querySelectorAll(':scope > .dialog');
 	for (const d of dialogs) {
 		enhanceDialog(d, arenaEl);
+	}
+	if (
+		!arenaEl.classList.contains('choose-character') &&
+		!arenaEl.querySelector(':scope > .dialog.shousha-choose-dialog, :scope > .dialog.shousha-freechoose-dialog')
+	) {
+		stopChooseCharVoice();
 	}
 }
 

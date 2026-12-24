@@ -7,6 +7,7 @@
 //   右键        在牌桌/手牌区流畅取消选中（不突然暂停整局）
 //   Alt+S       打开/关闭手杀总控面板
 //   Alt+C       打开/关闭手杀记牌器
+//   Alt+F       打开/关闭局内快捷卡牌/技能搜索
 //   Alt+H       一键返回手杀主大厅
 import { lib, game, ui, _status } from 'noname';
 import { findConfirmButton } from './shoushaHandFeel.js';
@@ -127,7 +128,16 @@ function cancelSelectionOrClickCancel() {
 	return false;
 }
 
-export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, onReturnLobby, onToggleCounter }) {
+export function initShoushaControls({
+	onTogglePanel,
+	onClosePanel,
+	isPanelOpen,
+	onReturnLobby,
+	onToggleCounter,
+	onToggleSearch,
+	onCloseSearch,
+	isSearchOpen,
+}) {
 	if (window.__shoushaControlsBound) return;
 	window.__shoushaControlsBound = true;
 
@@ -149,6 +159,13 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 			return;
 		}
 
+		// Alt+F：开关局内快捷卡牌/技能搜索
+		if (ev.altKey && (ev.key === 'f' || ev.key === 'F')) {
+			ev.preventDefault();
+			onToggleSearch?.();
+			return;
+		}
+
 		// Alt+H：返回手杀主大厅
 		if (ev.altKey && (ev.key === 'h' || ev.key === 'H')) {
 			ev.preventDefault();
@@ -156,8 +173,13 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 			return;
 		}
 
-		// Esc：优先关闭总控面板，其次取消选中
+		// Esc：优先关闭快捷搜索，其次关闭总控面板，再其次取消选中
 		if (ev.key === 'Escape') {
+			if (isSearchOpen?.()) {
+				ev.preventDefault();
+				onCloseSearch?.();
+				return;
+			}
 			if (isPanelOpen?.()) {
 				ev.preventDefault();
 				onClosePanel?.();
@@ -169,8 +191,8 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 			return;
 		}
 
-		// 总控面板打开时不拦截对局操作键；若用户关闭了端游键鼠快捷键则直接放行
-		if (isPanelOpen?.()) return;
+		// 总控面板或快捷搜索打开时不拦截对局操作键；若用户关闭了端游键鼠快捷键则直接放行
+		if (isPanelOpen?.() || isSearchOpen?.()) return;
 		if (lib.config?.extension_手杀原版UI_keyboardControls === false) return;
 
 		// 数字键 1-9：快速选牌 / 取消选牌
@@ -211,6 +233,11 @@ export function initShoushaControls({ onTogglePanel, onClosePanel, isPanelOpen, 
 	window.addEventListener('contextmenu', ev => {
 		if (window.inSplash) return;
 		if (isTypingTarget(ev)) return;
+		if (isSearchOpen?.()) {
+			ev.preventDefault();
+			onCloseSearch?.();
+			return;
+		}
 		if (isPanelOpen?.()) {
 			ev.preventDefault();
 			onClosePanel?.();

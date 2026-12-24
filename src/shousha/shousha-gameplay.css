@@ -445,3 +445,181 @@ body.shousha-low-perf *::before,
 body.shousha-low-perf *::after {
 	animation: none !important;
 }
+
+/* ---- 11. v2.7.0 选中【杀】目标提示标签、手牌上限预警 & 算点小助手 ---- */
+.shousha-target-hint-wrap {
+	position: absolute;
+	top: -10px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	pointer-events: none;
+	z-index: 95;
+	white-space: nowrap;
+}
+
+.shousha-target-hint {
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 10.5px;
+	font-weight: 700;
+	line-height: 1.35;
+	letter-spacing: 0.3px;
+	color: #fff8ea;
+	border: 1px solid rgba(255, 224, 148, 0.72);
+	background: linear-gradient(180deg, rgba(64, 44, 22, 0.96), rgba(32, 22, 12, 0.98));
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+}
+
+.shousha-target-hint.is-warn {
+	background: linear-gradient(180deg, rgba(168, 38, 30, 0.96), rgba(98, 18, 14, 0.98));
+	border-color: #ff9c8a;
+	color: #fff2ef;
+}
+
+.shousha-target-hint.is-fire {
+	background: linear-gradient(180deg, rgba(206, 88, 22, 0.96), rgba(126, 38, 10, 0.98));
+	border-color: #ffbe76;
+	color: #fff6e6;
+}
+
+.shousha-target-hint.is-gold {
+	background: linear-gradient(180deg, rgba(176, 122, 24, 0.96), rgba(102, 66, 12, 0.98));
+	border-color: #ffe396;
+	color: #fffaf0;
+}
+
+#shousha-overflow-warn {
+	position: absolute;
+	right: 170px;
+	bottom: 24px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #ffe8d2;
+	border: 1px solid rgba(255, 138, 92, 0.85);
+	background: linear-gradient(180deg, rgba(132, 34, 20, 0.94), rgba(74, 18, 10, 0.96));
+	box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+	pointer-events: none;
+	z-index: 68;
+	white-space: nowrap;
+}
+
+#shousha-point-sum {
+	position: absolute;
+	left: 50%;
+	bottom: 196px;
+	transform: translateX(-50%);
+	padding: 4px 14px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #ffeab3;
+	border: 1px solid rgba(232, 188, 96, 0.78);
+	background: linear-gradient(180deg, rgba(44, 30, 16, 0.94), rgba(22, 14, 8, 0.96));
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+	pointer-events: none;
+	z-index: 70;
+	white-space: nowrap;
+}
+
+#shousha-point-sum.is-match {
+	border-color: #7ee89c;
+	color: #e2ffe8;
+	background: linear-gradient(180deg, rgba(28, 88, 46, 0.95), rgba(16, 52, 26, 0.97));
+}
+
+#shousha-overflow-warn.is-hidden,
+#shousha-point-sum.is-hidden {
+	display: none !important;
+}
+
+body.shousha-low-perf .shousha-target-hint,
+body.shousha-low-perf #shousha-overflow-warn,
+body.shousha-low-perf #shousha-point-sum {
+	box-shadow: none !important;
+	text-shadow: none !important;
+}
+
+/* ---- 12. v2.7.0 连杀 / 高光播报横幅 ---- */
+#shousha-highlight-banner {
+	position: fixed;
+	top: 15%;
+	left: 50%;
+	transform: translateX(-50%) translateY(-12px) scale(0.94);
+	min-width: 320px;
+	max-width: 560px;
+	padding: 12px 38px 14px;
+	border-radius: 12px;
+	text-align: center;
+	pointer-events: none;
+	z-index: 9990;
+	opacity: 0;
+	border: 1.5px solid rgba(242, 198, 102, 0.88);
+	background: linear-gradient(90deg, rgba(22, 10, 8, 0.15), rgba(92, 20, 14, 0.94) 18%, rgba(128, 28, 18, 0.96) 50%, rgba(92, 20, 14, 0.94) 82%, rgba(22, 10, 8, 0.15));
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 232, 172, 0.42), inset 0 -1px 0 rgba(255, 210, 120, 0.35);
+	transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#shousha-highlight-banner.is-show {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0) scale(1);
+}
+
+#shousha-highlight-banner.is-theme-kill-epic {
+	border-color: #ffd56b;
+	background: linear-gradient(90deg, rgba(26, 8, 6, 0.15), rgba(118, 18, 16, 0.95) 18%, rgba(164, 34, 18, 0.97) 50%, rgba(118, 18, 16, 0.95) 82%, rgba(26, 8, 6, 0.15));
+}
+
+#shousha-highlight-banner.is-theme-kill-legend {
+	border-color: #ffe896;
+	background: linear-gradient(90deg, rgba(28, 10, 6, 0.2), rgba(132, 22, 14, 0.96) 16%, rgba(188, 72, 14, 0.97) 50%, rgba(132, 22, 14, 0.96) 84%, rgba(28, 10, 6, 0.2));
+}
+
+#shousha-highlight-banner.is-theme-burst {
+	border-color: #ffb86c;
+	background: linear-gradient(90deg, rgba(24, 12, 6, 0.15), rgba(112, 42, 12, 0.94) 18%, rgba(154, 58, 14, 0.96) 50%, rgba(112, 42, 12, 0.94) 82%, rgba(24, 12, 6, 0.15));
+}
+
+#shousha-highlight-banner.is-theme-heal {
+	border-color: #8ee8a4;
+	background: linear-gradient(90deg, rgba(8, 22, 14, 0.15), rgba(20, 76, 44, 0.94) 18%, rgba(28, 106, 62, 0.96) 50%, rgba(20, 76, 44, 0.94) 82%, rgba(8, 22, 14, 0.15));
+}
+
+.shousha-hb-title {
+	font-size: 26px;
+	font-weight: 800;
+	letter-spacing: 3px;
+	color: #fff0b8;
+	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 14px rgba(255, 198, 76, 0.52);
+	line-height: 1.25;
+}
+
+.shousha-hb-sub {
+	margin-top: 3px;
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: 0.8px;
+	color: rgba(255, 240, 206, 0.92);
+	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.shousha-hb-line {
+	height: 1px;
+	width: 100%;
+	margin: 5px 0 4px;
+	background: linear-gradient(90deg, transparent, rgba(255, 224, 138, 0.88), transparent);
+}
+
+body.shousha-low-perf #shousha-highlight-banner {
+	transition: opacity 0.12s linear;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+body.shousha-low-perf .shousha-hb-title {
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88);
+}

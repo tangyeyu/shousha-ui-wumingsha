@@ -12,6 +12,13 @@ import {
 	toggleCharBan,
 	batchSetCharsBan,
 	clearAllBans,
+	getSexFilter,
+	setSexFilter,
+	getBanPresets,
+	saveBanPreset,
+	applyBanPreset,
+	deleteBanPreset,
+	applyShoushaQualityPreset,
 	installShoushaBanFilter,
 } from './shoushaBanManager.js';
 
@@ -1089,6 +1096,42 @@ function buildStyles() {
 	opacity: 0.42;
 	cursor: default;
 }
+.sg-ban-select {
+	padding: 2px 7px;
+	border-radius: 6px;
+	border: 1px solid rgba(226, 184, 96, 0.42);
+	background: rgba(18, 12, 8, 0.94);
+	color: #f6e4bc;
+	font-size: 11.5px;
+	outline: none;
+	cursor: pointer;
+}
+.sg-ban-select:focus {
+	border-color: #ffe28a;
+}
+.sg-ban-preset-form {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.sg-ban-preset-input {
+	width: 132px;
+	padding: 2px 7px;
+	border-radius: 6px;
+	border: 1px solid rgba(238, 198, 108, 0.65);
+	background: rgba(12, 8, 5, 0.94);
+	color: #fff2cc;
+	font-size: 11.5px;
+	outline: none;
+}
+.sg-ban-preset-input::placeholder {
+	color: rgba(224, 200, 152, 0.5);
+}
+.sg-badge-banned.is-sex {
+	background: rgba(132, 74, 156, 0.92);
+	border-color: #e4b5ff;
+	color: #fbf0ff;
+}
 .sg-main {
 	flex: 1 1 auto;
 	min-width: 0;
@@ -1832,14 +1875,162 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 	banBarActions.className = 'sg-ban-bar-actions';
 	banBar.append(banBarSummary, banBarActions);
 
+	let selectedPresetId = '';
+	let presetFormOpen = false;
+	const SEX_FILTER_LABELS = { none: '不限性别', male: '全男将专场', female: '全女将专场' };
+
 	const renderBanBar = () => {
-		const { packCount, charCount } = getBanCounts();
+		const { packCount, charCount, sexFilter } = getBanCounts();
 		banBar.classList.toggle('is-hidden', state.mode === 'skins');
+		const sexTag = sexFilter !== 'none' ? ` · ${SEX_FILTER_LABELS[sexFilter]}` : '';
 		const modeHint = state.batchBanMode
-			? '【批量点选模式已开启】直接点击武将卡即可快速禁/启'
-			: '右键卡片或点右下角「禁」也可快捷禁/启单个武将';
-		banBarSummary.textContent = `已禁 ${packCount} 个武将包 · ${charCount} 名武将 ｜ ${modeHint}`;
+			? '【批量点选模式】点卡片快禁/启'
+			: '右键或点右下角「禁」快禁/启单将';
+		banBarSummary.textContent = `已禁 ${packCount} 包 · ${charCount} 将${sexTag} ｜ ${modeHint}`;
 		banBarActions.textContent = '';
+
+		// 性别专场下拉
+		const sexSel = document.createElement('select');
+		sexSel.className = 'sg-ban-select';
+		sexSel.title = '性别专场过滤（进局即时生效）';
+		for (const [val, lbl] of [
+			['none', '性别：不限'],
+			['male', '全男将专场'],
+			['female', '全女将专场'],
+		]) {
+			const opt = document.createElement('option');
+			opt.value = val;
+			opt.textContent = lbl;
+			if (val === sexFilter) opt.selected = true;
+			sexSel.appendChild(opt);
+		}
+		sexSel.addEventListener('change', () => {
+			const next = setSexFilter(sexSel.value);
+			renderBanBar();
+			renderGrid();
+			showToast(shadow, `已切换：${SEX_FILTER_LABELS[next]}（进局即时生效）`);
+		});
+		banBarActions.appendChild(sexSel);
+
+		// 一键「仅留手杀常用将」
+		const qualityBtn = document.createElement('button');
+		qualityBtn.type = 'button';
+		qualityBtn.className = 'sg-ban-mini-btn';
+		qualityBtn.title = '禁用怀旧/DIY/Key/外服/联名/线下等非核心官方包，保留手杀核心与全部第三方扩展包';
+		qualityBtn.textContent = '仅留手杀常用将';
+		qualityBtn.onclick = () => {
+			const res = applyShoushaQualityPreset(catalog.packs.map(p => p.id));
+			syncSidebarBanState();
+			renderBanBar();
+			renderGrid();
+			showToast(shadow, `已启用手杀常用将预设（已禁 ${res.bannedPackCount} 个非核心包，扩展包已保留）`);
+		};
+		banBarActions.appendChild(qualityBtn);
+
+		// 自定义禁将方案下拉 + 存为方案（内联输入框，绝不用 window.prompt） + 删方案
+		const presets = getBanPresets();
+		if (selectedPresetId && !presets.some(p => p.id === selectedPresetId)) {
+			selectedPresetId = '';
+		}
+		const presetSel = document.createElement('select');
+		presetSel.className = 'sg-ban-select';
+		presetSel.title = '切换已保存的禁将方案';
+		const placeholderOpt = document.createElement('option');
+		placeholderOpt.value = '';
+		placeholderOpt.textContent = presets.length > 0 ? '切换方案…' : '暂无方案';
+		presetSel.appendChild(placeholderOpt);
+		for (const p of presets) {
+			const opt = document.createElement('option');
+			opt.value = p.id;
+			opt.textContent = `${p.name}（${p.bannedPacks.length}包/${p.bannedChars.length}将）`;
+			if (p.id === selectedPresetId) opt.selected = true;
+			presetSel.appendChild(opt);
+		}
+		presetSel.addEventListener('change', () => {
+			const pid = presetSel.value;
+			selectedPresetId = pid;
+			if (!pid) {
+				renderBanBar();
+				return;
+			}
+			const applied = applyBanPreset(pid);
+			syncSidebarBanState();
+			renderBanBar();
+			renderGrid();
+			if (applied) {
+				showToast(shadow, `已应用方案：${applied.name}`);
+			}
+		});
+		banBarActions.appendChild(presetSel);
+
+		if (presetFormOpen) {
+			const form = document.createElement('span');
+			form.className = 'sg-ban-preset-form';
+			const pInput = document.createElement('input');
+			pInput.type = 'text';
+			pInput.maxLength = 16;
+			pInput.className = 'sg-ban-preset-input';
+			pInput.placeholder = '方案名（如：经典素将）';
+			const confirmSave = () => {
+				const saved = saveBanPreset(pInput.value);
+				selectedPresetId = saved.id;
+				presetFormOpen = false;
+				renderBanBar();
+				showToast(shadow, `已保存禁将方案：${saved.name}`);
+			};
+			pInput.addEventListener('keydown', ev => {
+				ev.stopPropagation();
+				if (ev.key === 'Enter') {
+					ev.preventDefault();
+					confirmSave();
+				} else if (ev.key === 'Escape') {
+					ev.preventDefault();
+					presetFormOpen = false;
+					renderBanBar();
+				}
+			});
+			const okBtn = document.createElement('button');
+			okBtn.type = 'button';
+			okBtn.className = 'sg-ban-mini-btn is-active';
+			okBtn.textContent = '保存';
+			okBtn.onclick = confirmSave;
+			const cancelBtn = document.createElement('button');
+			cancelBtn.type = 'button';
+			cancelBtn.className = 'sg-ban-mini-btn';
+			cancelBtn.textContent = '取消';
+			cancelBtn.onclick = () => {
+				presetFormOpen = false;
+				renderBanBar();
+			};
+			form.append(pInput, okBtn, cancelBtn);
+			banBarActions.appendChild(form);
+			requestAnimationFrame(() => pInput.focus());
+		} else {
+			const savePresetBtn = document.createElement('button');
+			savePresetBtn.type = 'button';
+			savePresetBtn.className = 'sg-ban-mini-btn';
+			savePresetBtn.textContent = '存为方案';
+			savePresetBtn.onclick = () => {
+				presetFormOpen = true;
+				renderBanBar();
+			};
+			banBarActions.appendChild(savePresetBtn);
+		}
+
+		if (selectedPresetId) {
+			const delPresetBtn = document.createElement('button');
+			delPresetBtn.type = 'button';
+			delPresetBtn.className = 'sg-ban-mini-btn is-danger';
+			delPresetBtn.textContent = '删方案';
+			delPresetBtn.onclick = () => {
+				const cur = presets.find(p => p.id === selectedPresetId);
+				deleteBanPreset(selectedPresetId);
+				selectedPresetId = '';
+				renderBanBar();
+				showToast(shadow, cur ? `已删除方案：${cur.name}` : '已删除方案');
+			};
+			banBarActions.appendChild(delPresetBtn);
+		}
 
 		if (state.packId !== 'all') {
 			const curPackBanned = isPackBanned(state.packId);
@@ -1903,7 +2094,7 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 		clearBtn.type = 'button';
 		clearBtn.className = 'sg-ban-mini-btn';
 		clearBtn.textContent = '清空全部禁用';
-		clearBtn.disabled = packCount + charCount === 0;
+		clearBtn.disabled = packCount + charCount === 0 && sexFilter === 'none';
 		clearBtn.onclick = () => {
 			const res = clearAllBans();
 			syncSidebarBanState();
@@ -2389,8 +2580,8 @@ export async function openShoushaGallery({ mode = 'characters', initialCharId = 
 				br.className = 'sg-badges-right';
 				if (banReason) {
 					const bb = document.createElement('span');
-					bb.className = 'sg-badge-banned';
-					bb.textContent = banReason === 'char' ? '已禁用' : '包已禁';
+					bb.className = `sg-badge-banned${banReason === 'sex' ? ' is-sex' : ''}`;
+					bb.textContent = banReason === 'char' ? '已禁用' : (banReason === 'sex' ? '性限' : '包已禁');
 					br.appendChild(bb);
 				}
 				if (isFavourite(c.id)) {

@@ -724,6 +724,7 @@ export function createShoushaLbtnPlugin(lib, game, ui, get, ai, _status, app) {
 				const actions = [
 					{ label: "手杀总控", fn: () => bridge.openPanel?.() },
 					{ label: "记牌器", fn: () => bridge.toggleCardCounter?.() },
+					{ label: "快捷搜索", fn: () => bridge.toggleQuickSearch?.() },
 					{ label: "快捷互动", fn: () => bridge.openSocial?.() },
 					{ label: "武将图鉴", fn: () => bridge.openGallery?.({ mode: "characters" }) },
 					{ label: "返回大厅", fn: () => bridge.returnLobby?.() },

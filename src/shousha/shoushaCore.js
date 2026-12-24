@@ -1,4 +1,4 @@
-// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.6.0，单插件零本体侵入）
+// shoushaCore.js — 零前置纯手杀原版化内嵌总控模块（v2.7.0，单插件零本体侵入）
 // 职责：
 //   1. 首次启动自动写入纯手杀（移动版）默认预设与旧皮肤路径自动迁移
 //   2. 维护「纯手杀将池」白名单 + 自动发现并独立开关第三方扩展武将包
@@ -24,6 +24,9 @@ import {
 import { openShoushaGallery } from './shoushaGallery.js';
 import { getBannedPacks, getBanCounts, installShoushaBanFilter } from './shoushaBanManager.js';
 import { openCardCounter, toggleCardCounter } from './shoushaCardCounter.js';
+import { initShoushaGameplayAssist, refreshGameplayAssist } from './shoushaGameplayAssist.js';
+import { openQuickSearch, closeQuickSearch, toggleQuickSearch, isQuickSearchOpen } from './shoushaQuickSearch.js';
+import { initShoushaHighlights } from './shoushaHighlights.js';
 import { initShoushaSocial, openSocialPanel, throwShoushaReaction } from './shoushaSocial.js';
 import {
   getAudioState,
@@ -35,7 +38,7 @@ import {
 import { setupOutcropAvatar } from '../ui/outcropAvatar.js';
 
 const EXT_NAME = '手杀原版UI';
-const EXT_VERSION = '2.6.0';
+const EXT_VERSION = '2.7.0';
 
 const PRESET_UI_ZOOMS = [
   { val: '100%', label: '100%' },
@@ -191,6 +194,10 @@ const SHOUSHA_STYLE_PRESET = {
   [`extension_${EXT_NAME}_hideNativeTopbar`]: true,
   [`extension_${EXT_NAME}_showQuickFab`]: false,
   [`extension_${EXT_NAME}_chooseCharEnhance`]: true,
+  [`extension_${EXT_NAME}_chooseCharVoice`]: true,
+  [`extension_${EXT_NAME}_shaTargetHints`]: true,
+  [`extension_${EXT_NAME}_handAssist`]: true,
+  [`extension_${EXT_NAME}_highlightBanner`]: true,
   [`extension_${EXT_NAME}_keyboardControls`]: true,
   [`extension_${EXT_NAME}_doubleClickPlay`]: true,
   [`extension_${EXT_NAME}_dragUpPlay`]: true,
@@ -852,6 +859,20 @@ function openPanel() {
     createSwitchRow('手杀选将美化与技能速览（重启生效）', lib.config?.[`extension_${EXT_NAME}_chooseCharEnhance`] !== false, (v) => {
       saveCfg(`extension_${EXT_NAME}_chooseCharEnhance`, v);
     }).row,
+    createSwitchRow('选将配音预览（点击/切换武将自动试听）', lib.config?.[`extension_${EXT_NAME}_chooseCharVoice`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_chooseCharVoice`, v);
+    }).row,
+    createSwitchRow('选中【杀】目标提示标签（无效/破防/不可响应/伤害+1）', lib.config?.[`extension_${EXT_NAME}_shaTargetHints`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_shaTargetHints`, v);
+      refreshGameplayAssist();
+    }).row,
+    createSwitchRow('手牌上限实时预警 & 算点小助手', lib.config?.[`extension_${EXT_NAME}_handAssist`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_handAssist`, v);
+      refreshGameplayAssist();
+    }).row,
+    createSwitchRow('连杀与高光播报特效（一破/双连/癫狂屠戮/妙手回春）', lib.config?.[`extension_${EXT_NAME}_highlightBanner`] !== false, (v) => {
+      saveCfg(`extension_${EXT_NAME}_highlightBanner`, v);
+    }).row,
     createSwitchRow('端游键鼠快捷键（即时生效）', lib.config?.[`extension_${EXT_NAME}_keyboardControls`] !== false, (v) => {
       saveCfg(`extension_${EXT_NAME}_keyboardControls`, v);
       ui?.skillControl?.update?.();
@@ -879,6 +900,18 @@ function openPanel() {
     }).row,
   );
   opSwSec.appendChild(opSw);
+  const searchBtnRow = document.createElement('div');
+  searchBtnRow.style.marginTop = '8px';
+  const openSearchBtn = document.createElement('button');
+  openSearchBtn.type = 'button';
+  openSearchBtn.className = 'shousha-btn is-primary';
+  openSearchBtn.textContent = '打开局内卡牌 / 技能搜索 (Alt+F)';
+  openSearchBtn.onclick = () => {
+    closePanel();
+    openQuickSearch();
+  };
+  searchBtnRow.appendChild(openSearchBtn);
+  opSwSec.appendChild(searchBtnRow);
   panes.control.appendChild(opSwSec);
 
   const aiSec = createSection('AI 战术强度（即时生效，严格公平零作弊）');
@@ -1258,7 +1291,7 @@ function openPanel() {
   );
   const keyHint = document.createElement('div');
   keyHint.className = 'shousha-hint';
-  keyHint.textContent = '常驻快捷键：Alt+S 控制台 · Alt+C 记牌器 · Alt+H 回大厅 · Q/W/E/R 技能 · 双击/上滑出牌 · 弃牌横划多选 · 1-9 选牌 · Space 确定/结束';
+  keyHint.textContent = '常驻快捷键：Alt+S 控制台 · Alt+C 记牌器 · Alt+F 快捷搜索 · Alt+H 回大厅 · Q/W/E/R 技能 · 双击/上滑出牌 · 弃牌横划多选 · 1-9 选牌 · Space 确定/结束';
   tipSec.appendChild(keyHint);
   panes.control.appendChild(tipSec);
 
@@ -2012,11 +2045,15 @@ export function initShoushaContent() {
     returnLobby: returnToShoushaLobby,
     openCardCounter,
     toggleCardCounter,
+    openQuickSearch,
+    toggleQuickSearch,
     openSocial: openSocialPanel,
     throwReaction: throwShoushaReaction,
   };
   initShoushaChooseChar();
   initShoushaHandFeel();
+  initShoushaGameplayAssist();
+  initShoushaHighlights();
   initShoushaProAI();
   initShoushaLlmAI();
   initShoushaSocial();
@@ -2028,6 +2065,9 @@ export function initShoushaContent() {
     isPanelOpen,
     onReturnLobby: returnToShoushaLobby,
     onToggleCounter: toggleCardCounter,
+    onToggleSearch: toggleQuickSearch,
+    onCloseSearch: closeQuickSearch,
+    isSearchOpen: isQuickSearchOpen,
   });
   installShoushaAudioMixer();
   wrapGameOver();
