@@ -1407,6 +1407,11 @@ function pickMvpPlayer(isWin) {
   if (Array.isArray(game.dead)) allPlayers.push(...game.dead);
   if (allPlayers.length === 0) return game.me || null;
 
+  const scorePlayer = (p) =>
+    getPlayerStatSum(p, 'damage') * 2 +
+    getPlayerStatSum(p, 'kill') * 3 +
+    (p?.isAlive?.() ? 1 : 0);
+
   if (isWin && game.me && typeof game.me.isAlive === 'function') {
     const allies = allPlayers.filter((p) => {
       try {
@@ -1416,27 +1421,96 @@ function pickMvpPlayer(isWin) {
       }
     });
     if (allies.length > 0) {
-      allies.sort((a, b) => (b.isAlive() ? 1 : 0) - (a.isAlive() ? 1 : 0));
+      allies.sort((a, b) => scorePlayer(b) - scorePlayer(a));
       return allies[0];
     }
   }
   return game.me || allPlayers[0];
 }
 
-function resolveMvpPortraitUrl(charId) {
+function resolveMvpPortraitCandidates(charId, player) {
   const assetBase = lib.assetURL || '';
-  const fallback = `${assetBase}image/character/default_silhouette_male.jpg`;
-  if (!charId) return fallback;
-  const skinRec = lib.config?.skin?.[charId];
-  if (Array.isArray(skinRec) && typeof skinRec[1] === 'string' && skinRec[1]) {
-    return `${assetBase}${skinRec[1]}`;
+  const info = charId ? lib.character?.[charId] : null;
+  const isObj = info && typeof info === 'object' && !Array.isArray(info);
+  const sex = isObj ? info.sex : (Array.isArray(info) ? info[0] : 'male');
+  const silhouette = `${assetBase}image/character/default_silhouette_${sex === 'female' ? 'female' : 'male'}.jpg`;
+
+  const candidates = [];
+  const pushUrl = (u) => {
+    if (typeof u !== 'string') return;
+    const trimmed = u.trim();
+    if (!trimmed || candidates.includes(trimmed)) return;
+    candidates.push(trimmed);
+  };
+
+  // 1. 已穿戴皮肤
+  if (charId) {
+    const skinRec = lib.config?.skin?.[charId];
+    if (Array.isArray(skinRec) && typeof skinRec[1] === 'string' && skinRec[1]) {
+      pushUrl(`${assetBase}${skinRec[1].replace(/^\//, '')}`);
+    }
   }
-  const info = lib.character?.[charId];
-  if (typeof info?.img === 'string' && info.img) {
-    if (info.img.startsWith('ext:')) return `${assetBase}extension/${info.img.slice(4)}`;
-    return `${assetBase}${info.img.replace(/^\//, '')}`;
+
+  // 2. 牌桌实时渲染头像（可直接兼容扩展武将、自定义皮肤、露头原画）
+  const avatarEl = player?.node?.avatar;
+  if (avatarEl) {
+    let rawBg = avatarEl.style?.backgroundImage || '';
+    if (!rawBg && typeof window.getComputedStyle === 'function') {
+      try {
+        rawBg = window.getComputedStyle(avatarEl).backgroundImage || '';
+      } catch {
+        rawBg = '';
+      }
+    }
+    const urlMatch = rawBg.match(/url\(\s*["']?([^"')]+)["']?\s*\)/i);
+    if (urlMatch && urlMatch[1] && !/default_silhouette/i.test(urlMatch[1])) {
+      pushUrl(urlMatch[1]);
+    }
   }
-  return `${assetBase}image/character/${charId}.jpg`;
+
+  // 3. 武将元数据（支持 img 与 trashBin/tag 中的 ext: / img: / character:）
+  if (info) {
+    const imgField = isObj ? info.img : '';
+    if (typeof imgField === 'string' && imgField) {
+      if (imgField.startsWith('ext:')) pushUrl(`${assetBase}extension/${imgField.slice(4)}`);
+      else if (/^(https?:|data:|blob:)/i.test(imgField)) pushUrl(imgField);
+      else pushUrl(`${assetBase}${imgField.replace(/^\//, '')}`);
+    }
+    const tags = isObj
+      ? (Array.isArray(info.trashBin) ? info.trashBin : [])
+      : (Array.isArray(info) && Array.isArray(info[4]) ? info[4] : []);
+    for (const tag of tags) {
+      if (typeof tag !== 'string') continue;
+      if (tag.startsWith('ext:')) {
+        pushUrl(`${assetBase}extension/${tag.slice(4)}`);
+      } else if (tag.startsWith('img:')) {
+        const val = tag.slice(4);
+        if (val.startsWith('ext:')) pushUrl(`${assetBase}extension/${val.slice(4)}`);
+        else if (/^(https?:|data:|blob:)/i.test(val)) pushUrl(val);
+        else pushUrl(`${assetBase}${val.replace(/^\//, '')}`);
+      } else if (tag.startsWith('character:')) {
+        pushUrl(`${assetBase}image/character/${tag.slice(10)}.jpg`);
+      }
+    }
+  }
+
+  // 4. 官方默认路径与性别剪影兜底
+  if (charId) {
+    pushUrl(`${assetBase}image/character/${charId}.jpg`);
+  }
+  pushUrl(silhouette);
+  return candidates;
+}
+
+function resolveMvpIdentity(player) {
+  const modeId = lib.config?.mode || '';
+  const raw = player?.identity || '';
+  if (modeId === 'doudizhu') {
+    if (raw === 'zhu') return { badgeKey: 'dizhu', label: '地主' };
+    if (raw === 'fan') return { badgeKey: 'nongmin', label: '农民' };
+  }
+  const label = (raw && (lib.translate?.[`${raw}2`] || lib.translate?.[raw])) || raw || '-';
+  return { badgeKey: raw, label };
 }
 
 function getPlayerStatSum(player, key) {
@@ -1456,14 +1530,13 @@ function showMvpBanner(result) {
 
   const isWin = result === true;
   const isLose = result === false;
-  const bgName = isWin ? 'victoryBg.webp' : 'failBg.webp';
-  const titleName = isWin ? 'victory.webp' : (isLose ? 'fail.webp' : 'tie.webp');
+  const titleName = isWin ? 'shenglizijinse02_1.webp' : (isLose ? 'shibaizihuick_1.webp' : 'tie.webp');
 
   const mvp = pickMvpPlayer(isWin);
   const charId = mvp?.name || '';
   const charName = (charId && lib.translate?.[charId]) || '无名武将';
   const mvpGroup = mvp?.group || 'qun';
-  const mvpIdentity = mvp?.identity || '';
+  const mvpIdInfo = resolveMvpIdentity(mvp);
   const roundNum = Math.max(1, Number(game.roundNumber) || 1);
   const mvpDamage = getPlayerStatSum(mvp, 'damage');
   const mvpKill = getPlayerStatSum(mvp, 'kill');
@@ -1485,7 +1558,6 @@ function showMvpBanner(result) {
 
   const titleBar = document.createElement('div');
   titleBar.className = 'shousha-mvp-title-bar';
-  titleBar.style.backgroundImage = `url("${mvpImgBase}${bgName}")`;
   const titleImg = document.createElement('img');
   titleImg.className = 'shousha-mvp-title-img';
   titleImg.src = `${mvpImgBase}${titleName}`;
@@ -1540,10 +1612,9 @@ function showMvpBanner(result) {
   frameWrap.className = 'shousha-mvp-frame-wrap';
   const pImg = document.createElement('img');
   pImg.className = 'shousha-mvp-portrait';
-  const primaryUrl = resolveMvpPortraitUrl(charId);
-  const defaultCharUrl = `${lib.assetURL || ''}image/character/${charId}.jpg`;
-  const fallbackUrl = `${lib.assetURL || ''}image/character/default_silhouette_male.jpg`;
-  pImg.src = primaryUrl;
+  const portraitCandidates = resolveMvpPortraitCandidates(charId, mvp);
+  let candIdx = 0;
+  pImg.src = portraitCandidates[0];
   pImg.alt = charName;
   pImg.addEventListener('load', () => {
     if (pImg.naturalWidth > 0 && pImg.naturalHeight / pImg.naturalWidth >= 1.62) {
@@ -1553,10 +1624,9 @@ function showMvpBanner(result) {
     }
   });
   pImg.addEventListener('error', () => {
-    if (pImg.src !== defaultCharUrl && primaryUrl !== defaultCharUrl) {
-      pImg.src = defaultCharUrl;
-    } else if (pImg.src !== fallbackUrl) {
-      pImg.src = fallbackUrl;
+    candIdx += 1;
+    if (candIdx < portraitCandidates.length) {
+      pImg.src = portraitCandidates[candIdx];
     }
   });
 
@@ -1570,11 +1640,11 @@ function showMvpBanner(result) {
 
   frameWrap.append(pImg, borderImg);
 
-  if (mvpIdentity) {
+  if (mvpIdInfo.badgeKey) {
     const idImg = document.createElement('img');
     idImg.className = 'shousha-mvp-id';
-    idImg.src = `${mvpImgBase}identity/identity_${mvpIdentity}.webp`;
-    idImg.alt = '';
+    idImg.src = `${mvpImgBase}identity/identity_${mvpIdInfo.badgeKey}.webp`;
+    idImg.alt = mvpIdInfo.label;
     idImg.addEventListener('error', () => idImg.remove());
     frameWrap.appendChild(idImg);
   }
@@ -1628,7 +1698,7 @@ function showMvpBanner(result) {
     if (p === mvp) tr.className = 'is-mvp';
     const cells = [
       (p.name && lib.translate?.[p.name]) || p.name || '-',
-      (p.identity && lib.translate?.[p.identity]) || p.identity || '-',
+      resolveMvpIdentity(p).label,
       String(getPlayerStatSum(p, 'damage')),
       String(getPlayerStatSum(p, 'kill')),
       p.isAlive?.() ? '存活' : '阵亡',

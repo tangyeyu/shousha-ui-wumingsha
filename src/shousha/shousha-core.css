@@ -415,14 +415,15 @@
 	overflow-y: auto;
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
-	background-color: rgba(24, 15, 10, 0.96);
-	border-radius: 12px;
-	padding: 12px 22px 16px;
+	background-color: transparent;
+	border-radius: 0;
+	padding: 10px 30px 24px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 10px;
-	box-shadow: 0 20px 54px rgba(0, 0, 0, 0.85);
+	box-shadow: none;
+	filter: drop-shadow(0 16px 32px rgba(0, 0, 0, 0.78));
 	animation: shousha-mvp-in 0.24s ease-out;
 }
 
@@ -439,19 +440,18 @@
 
 .shousha-mvp-title-bar {
 	width: 100%;
-	height: 62px;
-	background-size: contain;
-	background-position: center;
-	background-repeat: no-repeat;
+	height: 52px;
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	margin-bottom: 4px;
 }
 
 .shousha-mvp-title-img {
-	height: 54px;
+	height: 48px;
 	object-fit: contain;
 	pointer-events: none;
+	filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
 }
 
 .shousha-mvp-body {
@@ -551,10 +551,10 @@
 
 .shousha-mvp-id {
 	position: absolute;
-	top: 4px;
-	right: 4px;
-	width: 28px;
-	height: 28px;
+	top: 6px;
+	right: 6px;
+	width: 26px;
+	height: 26px;
 	object-fit: contain;
 	z-index: 3;
 	pointer-events: none;
@@ -562,9 +562,9 @@
 
 .shousha-mvp-me-tag {
 	position: absolute;
-	top: 4px;
-	left: 4px;
-	height: 22px;
+	top: 6px;
+	left: 6px;
+	height: 20px;
 	object-fit: contain;
 	z-index: 3;
 	pointer-events: none;
