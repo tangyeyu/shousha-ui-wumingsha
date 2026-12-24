@@ -334,6 +334,64 @@ body.shousha-compact-topbar #system {
 	border-radius: 0 0 8px 8px !important;
 }
 
+/* ---- 10. 局内选牌/拆顺/讨逆弹窗手杀暗金优化（防裁切、防距离文字透穿、原版卡背与对称选中框） ---- */
+#arena.decadeUI:not(.choose-character) > .dialog:not(.nobutton):not(.shousha-choose-dialog):not(.shousha-freechoose-dialog):not(.dclieqiong) {
+	z-index: 16 !important;
+}
+
+#arena.decadeUI[data-loading-style="othersOn"]:not(.choose-character) > .dialog.scroll1:not(.dclieqiong):not(.shousha-choose-dialog):not(.shousha-freechoose-dialog),
+#arena.decadeUI[data-loading-style="othersOn"]:not(.choose-character) > .dialog.scroll2:not(.dclieqiong):not(.shousha-choose-dialog):not(.shousha-freechoose-dialog),
+#arena.decadeUI[data-loading-style="othersOn"]:not(.choose-character) > .dialog.addNewRow:not(.dclieqiong):not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) {
+	height: auto !important;
+	min-height: 230px;
+	max-height: 62%;
+	padding: 10px 16px 14px !important;
+	background: linear-gradient(180deg, rgba(38, 26, 17, 0.94), rgba(18, 12, 8, 0.96)) !important;
+	border: 1.5px solid rgba(224, 184, 102, 0.72) !important;
+	border-radius: 10px !important;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 232, 173, 0.25) !important;
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog:not(.nobutton):not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) > .content-container > .content > .caption {
+	color: #ffe8a6;
+	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.75);
+	margin: 4px 0 6px;
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card {
+	border-radius: 6px !important;
+	margin: 6px 8px !important;
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+	transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.blank,
+#arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.infohidden {
+	background-image: url("../../image/ui/card/kb4.png") !important;
+	background-size: 100% 100% !important;
+	background-position: center !important;
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.selectable:not(.selected):hover {
+	transform: translateY(-4px);
+	filter: brightness(1.08);
+}
+
+#arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.selected {
+	transform: translateY(-5px);
+	filter: brightness(1.1);
+}
+
+body.shousha-low-perf #arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card {
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+	transition: transform 0.08s linear;
+}
+
+body.shousha-low-perf #arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.selectable:not(.selected):hover,
+body.shousha-low-perf #arena.decadeUI:not(.choose-character) > .dialog:not(.shousha-choose-dialog):not(.shousha-freechoose-dialog) .buttons > .button.card.selected {
+	filter: none;
+}
+
 /* ---- 9. 极速省电模式：关闭重型滤镜、脉冲动画与多余过渡 ---- */
 body.shousha-low-perf #arena.decadeUI #handcards1 > .card {
 	transition: transform 0.06s linear !important;

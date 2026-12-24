@@ -149,7 +149,12 @@ export function updateCardStyles() {
 
 	borderStyleEl = updateStyle(borderStyleEl, getBorderCSS(borderConfig, selector, 20));
 
-	const bgCSS = cardBg ? `${selector}:empty, ${selector}.infohidden { background: url('${lib.assetURL}extension/手杀原版UI/image/ui/card/${cardBg}.png'); background-size: 100% 100% !important; }` : "";
+	const effectiveBg = cardBg || "kb4";
+	const bgUrl = `${lib.assetURL}extension/手杀原版UI/image/ui/card/${effectiveBg}.png`;
+	const handSelector = `${selector}:empty, ${selector}.infohidden`;
+	const dialogHiddenSelector =
+		".dialog .buttons > .button.card.blank, .dialog .buttons > .button.card.infohidden, .dialog .buttons > .card.blank, .dialog .buttons > .card.infohidden";
+	const bgCSS = `${handSelector} { background: url('${bgUrl}'); background-size: 100% 100% !important; }\n${dialogHiddenSelector} { background-image: url('${bgUrl}') !important; background-size: 100% 100% !important; background-position: center !important; }`;
 	bgStyleEl = updateStyle(bgStyleEl, bgCSS);
 }
 
